@@ -1,5 +1,5 @@
-// Preencha com a URL e a Anon Key do seu projeto gratuito no Supabase (supabase.com -> Settings -> API)
+// Configuração pública do Supabase (protegida por RLS e Supabase Auth)
 window.SUPABASE_CONFIG = {
-  url: "",
-  anonKey: ""
+  url: "https://scuqvvrrpdewasvjpnhq.supabase.co",
+  anonKey: "sb_publishable_FFxvWq7EWO0dsPl8a6XogQ_IWTcXWzr"
 };
