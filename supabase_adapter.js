@@ -93,6 +93,8 @@
     }
   }
 
+  let cachedYoutubeKey = "";
+
   async function getFullState() {
     const rows = await sbFetch("/rest/v1/organizer_state?id=eq.main&select=data,revision");
     const row = rows && rows[0];
@@ -100,6 +102,9 @@
       channels: [], scripts: [], assets: [], team: [], settings: {}, rpmSettings: {}, alerts: [],
       snapshots: [], syncRuns: [], audit: [], youtubeVideos: []
     };
+    if (st._youtubeApiKey) {
+      cachedYoutubeKey = st._youtubeApiKey;
+    }
     st.revision = row ? row.revision : 1;
 
     // Merge any status or comment updates made by the editor in editor_videos
@@ -121,21 +126,172 @@
   }
 
   async function saveFullState(payload, expectedRev) {
-    const rows = await sbFetch("/rest/v1/organizer_state?id=eq.main&select=revision");
+    const rows = await sbFetch("/rest/v1/organizer_state?id=eq.main&select=revision,data");
     const currentRev = rows && rows[0] ? rows[0].revision : 0;
+    const prevKey = rows && rows[0] && rows[0].data && rows[0].data._youtubeApiKey;
     const nextRev = currentRev + 1;
+    const toStore = { ...payload };
+    if (cachedYoutubeKey || prevKey) {
+      toStore._youtubeApiKey = cachedYoutubeKey || prevKey;
+    }
     await sbFetch("/rest/v1/organizer_state", {
       method: "POST",
       headers: { Prefer: "resolution=merge-duplicates" },
       body: JSON.stringify({
         id: "main",
-        data: payload,
+        data: toStore,
         revision: nextRev,
         updated_at: new Date().toISOString()
       })
     });
     await syncScriptsToEditorVideos(payload);
     return nextRev;
+  }
+
+  async function ytReq(endpoint, params = {}) {
+    if (!cachedYoutubeKey) {
+      await getFullState();
+    }
+    if (!cachedYoutubeKey) {
+      throw new Error("YouTube não configurado. Cadastre sua chave em Configurações → YouTube Data API.");
+    }
+    const qs = new URLSearchParams({ ...params, key: cachedYoutubeKey }).toString();
+    const res = await nativeFetch(`https://www.googleapis.com/youtube/v3/${endpoint}?${qs}`);
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `YouTube HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  async function ytResolveId(value) {
+    const v = String(value || "").trim();
+    if (/^UC[\w-]{22}$/.test(v)) return v;
+    const params = { part: "id" };
+    if (v.startsWith("@")) {
+      params.forHandle = v;
+    } else {
+      const u = new URL(v.includes("://") ? v : "https://" + v);
+      const parts = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
+      if (parts[0] === "channel" && /^UC[\w-]{22}$/.test(parts[1] || "")) return parts[1];
+      if ((parts[0] || "").startsWith("@")) params.forHandle = parts[0];
+      else if (parts[0] === "user" && parts[1]) params.forUsername = parts[1];
+      else throw new Error("Use Channel ID (UC...) ou @handle do YouTube.");
+    }
+    const r = await ytReq("channels", params);
+    if (!r.items?.length) throw new Error("Canal não encontrado no YouTube.");
+    return r.items[0].id;
+  }
+
+  function ytPublicChannel(item) {
+    const stats = item.statistics || {};
+    const sn = item.snippet || {};
+    return {
+      channelId: item.id,
+      name: sn.title || "",
+      description: sn.description || "",
+      thumbnail: sn.thumbnails?.medium?.url || "",
+      subscribers: stats.hiddenSubscriberCount ? null : stats.subscriberCount,
+      totalViews: stats.viewCount,
+      videoCount: stats.videoCount,
+      country: sn.country || "",
+      publishedAt: sn.publishedAt || "",
+      uploadsPlaylistId: item.contentDetails?.relatedPlaylists?.uploads || ""
+    };
+  }
+
+  async function ytSyncChannels() {
+    const st = await getFullState();
+    const chs = (st.channels || []).filter(c => c.channelId);
+    const nowIso = new Date().toISOString();
+    let success = 0, failed = 0;
+    if (chs.length) {
+      const ids = chs.map(c => c.channelId).slice(0, 50).join(",");
+      const data = await ytReq("channels", { part: "snippet,statistics,contentDetails", id: ids });
+      const byId = new Map((data.items || []).map(it => [it.id, ytPublicChannel(it)]));
+      st.snapshots = st.snapshots || [];
+      for (const ch of chs) {
+        const pub = byId.get(ch.channelId);
+        if (!pub) { failed++; continue; }
+        Object.assign(ch, {
+          thumbnail: pub.thumbnail || ch.thumbnail,
+          uploadsPlaylistId: pub.uploadsPlaylistId || ch.uploadsPlaylistId,
+          totalViews: pub.totalViews,
+          subscribers: pub.subscribers,
+          videoCount: pub.videoCount,
+          lastSyncAt: nowIso
+        });
+        st.snapshots.push({
+          channelId: ch.channelId,
+          collectedAt: nowIso,
+          viewCount: Number(pub.totalViews || 0),
+          subscribers: pub.subscribers != null ? Number(pub.subscribers) : null,
+          videoCount: pub.videoCount != null ? Number(pub.videoCount) : null,
+          anomalyCount: 0
+        });
+        success++;
+      }
+    }
+    st.syncRuns = [{ id: "run_" + Date.now(), status: "completed", started_at: nowIso, finished_at: nowIso, data: { kind: "metrics", success, failed, videosAdded: 0, videoFailures: 0 } }, ...(st.syncRuns || [])].slice(0, 20);
+    await saveFullState(st, st.revision);
+    return { ok: true, success, failed };
+  }
+
+  async function ytImportVideos(onlyChannelId = null) {
+    const st = await getFullState();
+    const chs = (st.channels || []).filter(c => (!onlyChannelId || c.id === onlyChannelId) && (c.uploadsPlaylistId || c.channelId));
+    st.youtubeVideos = st.youtubeVideos || [];
+    const known = new Set(st.youtubeVideos.map(v => v.id));
+    let added = 0, processed = 0, failed = 0;
+    for (const ch of chs) {
+      try {
+        let pl = ch.uploadsPlaylistId;
+        if (!pl && ch.channelId) {
+          const r = await ytReq("channels", { part: "contentDetails", id: ch.channelId });
+          pl = r.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+          ch.uploadsPlaylistId = pl || "";
+        }
+        if (!pl) { failed++; continue; }
+        const plRes = await ytReq("playlistItems", { part: "contentDetails", playlistId: pl, maxResults: 20 });
+        const vidIds = (plRes.items || []).map(x => x.contentDetails?.videoId).filter(Boolean);
+        if (vidIds.length) {
+          const vRes = await ytReq("videos", { part: "snippet,statistics,contentDetails", id: vidIds.join(",") });
+          for (const it of (vRes.items || [])) {
+            const sn = it.snippet || {};
+            const stats = it.statistics || {};
+            const pubAt = sn.publishedAt || new Date().toISOString();
+            const vObj = {
+              id: it.id,
+              channelId: ch.id,
+              title: sn.title || "",
+              publishedAt: pubAt,
+              publishedDate: pubAt.slice(0, 10),
+              thumbnail: sn.thumbnails?.medium?.url || "",
+              viewCount: Number(stats.viewCount || 0),
+              likeCount: Number(stats.likeCount || 0),
+              commentCount: Number(stats.commentCount || 0),
+              duration: it.contentDetails?.duration || "",
+              status: "published",
+              source: "youtube",
+              url: "https://www.youtube.com/watch?v=" + it.id
+            };
+            if (!known.has(it.id)) {
+              st.youtubeVideos.unshift(vObj);
+              known.add(it.id);
+              added++;
+            } else {
+              const idx = st.youtubeVideos.findIndex(x => x.id === it.id);
+              if (idx !== -1) st.youtubeVideos[idx] = vObj;
+            }
+            if (!ch.lastPost || vObj.publishedDate > ch.lastPost) ch.lastPost = vObj.publishedDate;
+          }
+        }
+        processed++;
+      } catch { failed++; }
+    }
+    st.syncRuns = [{ id: "run_" + Date.now(), status: "completed", started_at: new Date().toISOString(), finished_at: new Date().toISOString(), data: { kind: "videos", processed, total: chs.length, added, failed } }, ...(st.syncRuns || [])].slice(0, 20);
+    await saveFullState(st, st.revision);
+    return { ok: true, added, processed, failed };
   }
 
   // Intercept /api/* calls from app.js
@@ -151,12 +307,44 @@
         return jsonResp({ setupRequired: false, authenticated: true, csrf: "supabase-cloud" });
       }
       if (url === "/api/status") {
+        if (!cachedYoutubeKey) {
+          try { await getFullState(); } catch {}
+        }
         return jsonResp({
-          qaMode: false, youtubeConfigured: false, youtubeKeySource: null,
+          qaMode: false, youtubeConfigured: Boolean(cachedYoutubeKey),
+          youtubeKeySource: cachedYoutubeKey ? "panel" : null,
           autoSync: false, requestLimit: 500, storage: "Supabase Nuvem 24h",
           role: "admin",
           automation: { preparation: false, tts: false, alignment: false, multimodal: false, render: false }
         });
+      }
+      if (url === "/api/youtube/config" && method === "POST") {
+        const body = JSON.parse(options.body || "{}");
+        cachedYoutubeKey = String(body.apiKey || "").trim();
+        const st = await getFullState();
+        await saveFullState(st, st.revision);
+        return jsonResp({ ok: true });
+      }
+      if (url === "/api/youtube/test" && method === "POST") {
+        const r = await ytReq("channels", { part: "id", id: "UC_x5XG1OV2P6uZZ5FSM9Ttw" });
+        return jsonResp({ ok: Boolean(r.items?.length) });
+      }
+      if (url === "/api/youtube/preview" && method === "POST") {
+        const body = JSON.parse(options.body || "{}");
+        const cid = await ytResolveId(body.input);
+        const r = await ytReq("channels", { part: "snippet,statistics,contentDetails", id: cid });
+        if (!r.items?.length) return jsonResp({ error: "Canal não encontrado." }, 404);
+        return jsonResp(ytPublicChannel(r.items[0]));
+      }
+      if (url === "/api/youtube/sync" && method === "POST") {
+        return jsonResp(await ytSyncChannels());
+      }
+      if (url === "/api/youtube/videos" && method === "POST") {
+        const body = JSON.parse(options.body || "{}");
+        return jsonResp(await ytImportVideos(body.channelId));
+      }
+      if (url === "/api/youtube/import-videos" && method === "POST") {
+        return jsonResp(await ytImportVideos(null));
       }
       if (url === "/api/state" && method === "GET") {
         return jsonResp(await getFullState());
