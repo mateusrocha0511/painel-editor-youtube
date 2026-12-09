@@ -220,3 +220,52 @@ input, select, textarea {
   .workspace { grid-template-columns: 1fr; padding: 14px; }
   .queue-pane { max-height: 280px; }
 }
+.admin-nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav-tab {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nav-tab.active, .nav-tab:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: var(--primary);
+  color: var(--text);
+}
+.admin-section { max-width: 1460px; margin: 0 auto; padding: 22px 24px; }
+.section-heading { font-size: 17px; margin: 22px 0 12px; }
+.section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+}
+.kpi-card small { color: var(--muted); font-size: 12px; display: block; margin-bottom: 6px; }
+.kpi-card strong { font-size: 28px; display: block; }
+.channels-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.channel-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+}
+.channel-card:hover { border-color: var(--primary); }
+.admin-table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow-x: auto; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.admin-table th, .admin-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+.admin-table th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.send-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; max-width: 960px; }
+.send-form { display: flex; flex-direction: column; gap: 10px; }
+.send-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 6px; }
+.send-grid > div { display: flex; flex-direction: column; gap: 6px; }
+.btn-danger { background: rgba(239, 68, 68, 0.16); border-color: #ef4444; color: #fca5a5; }

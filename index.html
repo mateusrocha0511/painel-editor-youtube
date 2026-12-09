@@ -3,45 +3,54 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Painel do Editor — Roteiros e Produção</title>
+  <title>YT Organizer — Painel Online</title>
   <link rel="stylesheet" href="editor.css">
 </head>
 <body>
-  <!-- Tela de Login do Editor -->
+  <!-- Tela de Login -->
   <div id="loginView" class="login-screen">
     <div class="login-card">
       <div class="brand-row">
         <span class="brand-mark">▶</span>
         <div>
-          <span class="eyebrow">PAINEL EXCLUSIVO DO EDITOR</span>
-          <h1>Roteiros &amp; Edição</h1>
+          <span class="eyebrow">YT ORGANIZER • ACESSO ONLINE 24H</span>
+          <h1>Entrar no Sistema</h1>
         </div>
       </div>
-      <p class="muted">Entre com seu e-mail e senha para visualizar os vídeos, títulos e roteiros liberados para edição.</p>
+      <p class="muted">Entre com seu e-mail e senha. O sistema abre automaticamente o Painel Geral (Admin) ou o Painel do Editor.</p>
       <form id="loginForm">
         <label for="loginEmail">E-mail</label>
-        <input id="loginEmail" type="email" required placeholder="editor@seudominio.com" autocomplete="username">
+        <input id="loginEmail" type="email" required placeholder="seu@email.com" autocomplete="username">
         <label for="loginPassword">Senha</label>
         <input id="loginPassword" type="password" required placeholder="••••••••" autocomplete="current-password">
-        <button id="loginBtn" type="submit" class="btn btn-primary full-btn">Entrar no Painel</button>
+        <button id="loginBtn" type="submit" class="btn btn-primary full-btn">Entrar</button>
         <p id="loginError" class="error-msg" role="alert"></p>
       </form>
       <div id="setupNotice" class="setup-box hidden">
-        <strong>Configuração pendente:</strong> Configure a URL e a chave pública (<code>anon key</code>) do Supabase em <code>config.js</code> e faça o push para o repositório.
+        <strong>Configuração pendente:</strong> Configure <code>config.js</code> com a URL e a chave pública do Supabase.
       </div>
     </div>
   </div>
 
-  <!-- Painel Principal do Editor -->
+  <!-- Painel Principal -->
   <div id="appView" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-left">
         <span class="brand-mark">▶</span>
         <div>
-          <strong>Painel do Editor</strong>
+          <strong id="portalTitle">Painel do Editor</strong>
           <small id="userEmailLabel" class="muted"></small>
         </div>
       </div>
+
+      <!-- Navegação exclusiva do Admin -->
+      <nav id="adminNav" class="admin-nav hidden">
+        <button class="nav-tab active" data-tab="admin-dashboard" type="button">Visão Geral &amp; Canais</button>
+        <button class="nav-tab" data-tab="admin-videos" type="button">Todos os Vídeos</button>
+        <button class="nav-tab" data-tab="admin-send" type="button">+ Enviar Vídeo</button>
+        <button class="nav-tab" data-tab="editor-view" type="button">Visão do Editor</button>
+      </nav>
+
       <div class="topbar-controls">
         <select id="filterChannel" aria-label="Filtrar por canal">
           <option value="">Todos os Canais</option>
@@ -49,7 +58,8 @@
         <select id="filterStatus" aria-label="Filtrar por etapa">
           <option value="queue">Para Editar (Fila)</option>
           <option value="editing">✂️ Em Edição</option>
-          <option value="review">✅ Enviados p/ Revisão</option>
+          <option value="review">✅ Em Revisão</option>
+          <option value="approved">🚀 Aprovados</option>
           <option value="all">Todos os Vídeos</option>
         </select>
         <button id="refreshBtn" class="btn btn-secondary" type="button">Atualizar</button>
@@ -57,7 +67,74 @@
       </div>
     </header>
 
-    <main class="workspace">
+    <!-- Visão Admin: Dashboard & Canais -->
+    <section id="adminDashboardSection" class="admin-section hidden">
+      <div class="kpi-grid" id="adminKpis"></div>
+      <h3 class="section-heading">Seus Canais</h3>
+      <div class="channels-grid" id="adminChannelsGrid"></div>
+    </section>
+
+    <!-- Visão Admin: Todos os Vídeos -->
+    <section id="adminVideosSection" class="admin-section hidden">
+      <div class="section-header">
+        <h3>Gerenciamento de Produção</h3>
+        <button id="goSendBtn" class="btn btn-primary" type="button">+ Enviar Novo Vídeo</button>
+      </div>
+      <div class="admin-table-wrap" id="adminVideosTable"></div>
+    </section>
+
+    <!-- Visão Admin: Enviar Novo Vídeo -->
+    <section id="adminSendSection" class="admin-section hidden">
+      <div class="send-card">
+        <h3>Enviar Novo Vídeo para o Editor</h3>
+        <p class="muted" style="margin-bottom:14px">Carregue um arquivo <code>.txt</code> (1ª linha = Título, restante = Roteiro) ou preencha abaixo.</p>
+        <form id="adminSendForm" class="send-form">
+          <div class="send-grid">
+            <div>
+              <label for="sendChannel">Canal</label>
+              <select id="sendChannel" required>
+                <option value="Dicas do Japão">Dicas do Japão</option>
+                <option value="Japoński Sposób">Japoński Sposób</option>
+                <option value="La Fórmula Japonesa">La Fórmula Japonesa</option>
+                <option value="Sabedoria Japonesa">Sabedoria Japonesa</option>
+              </select>
+            </div>
+            <div>
+              <label for="sendStatus">Etapa Inicial</label>
+              <select id="sendStatus">
+                <option value="editing">✂️ Em Edição (Direto p/ Editor)</option>
+                <option value="scripting">✏️ Roteiro</option>
+                <option value="review">✅ Revisão</option>
+              </select>
+            </div>
+            <div>
+              <label for="sendPriority">Prioridade</label>
+              <select id="sendPriority">
+                <option value="normal">Normal</option>
+                <option value="high">Alta</option>
+                <option value="urgent">Urgente</option>
+              </select>
+            </div>
+            <div>
+              <label for="sendFile">Importar arquivo (.txt)</label>
+              <input id="sendFile" type="file" accept=".txt,.md">
+            </div>
+          </div>
+          <label for="sendTitle">Título do Vídeo</label>
+          <input id="sendTitle" type="text" required placeholder="Título do vídeo">
+          <label for="sendNotes">Observações para o Editor (opcional)</label>
+          <input id="sendNotes" type="text" placeholder="Ex.: Estilo Dark Empire 16:9, prioridade alta...">
+          <label for="sendScript">Roteiro Completo</label>
+          <textarea id="sendScript" rows="10" required placeholder="Cole ou carregue o roteiro completo..."></textarea>
+          <div class="doc-actions" style="margin-top:10px">
+            <button id="sendSubmitBtn" class="btn btn-primary" type="submit">Salvar e Enviar para o Editor</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Visão do Editor (e aba "Visão do Editor" do Admin) -->
+    <main id="editorWorkspace" class="workspace hidden">
       <aside class="queue-pane" id="queueList">
         <p class="empty-msg">Carregando roteiros...</p>
       </aside>

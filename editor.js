@@ -1,19 +1,28 @@
 (() => {
   const cfg = window.SUPABASE_CONFIG || {};
-  const $ = id => document.getElementById(id);
+  const ADMIN_EMAIL = "mateusmdk925@gmail.com";
+  const KNOWN_CHANNELS = [
+    { name: "Dicas do Japão", language: "pt-br" },
+    { name: "Japoński Sposób", language: "pl" },
+    { name: "La Fórmula Japonesa", language: "es" },
+    { name: "Sabedoria Japonesa", language: "pt-br" }
+  ];
   const STATUS_MAP = {
-    scripting: "Roteiro",
-    filming: "Narração",
-    media: "Mídias",
+    scripting: "✏️ Roteiro",
+    filming: "🎙️ Narração",
+    media: "🎞️ Mídias",
     editing: "✂️ Em Edição",
     review: "✅ Em Revisão",
     adjustments: "🔄 Ajustes",
     approved: "🚀 Aprovado"
   };
 
+  const $ = id => document.getElementById(id);
   let session = null;
   let videos = [];
   let selectedId = null;
+  let isAdmin = false;
+  let activeTab = "editor-view";
 
   function toast(msg) {
     const el = $("toast");
@@ -55,7 +64,7 @@
 
   async function loadVideos() {
     videos = await sbFetch("/rest/v1/editor_videos?select=*&order=updated_at.desc");
-    render();
+    renderAll();
   }
 
   async function updateVideo(id, patch) {
@@ -67,19 +76,131 @@
     await loadVideos();
   }
 
-  function render() {
+  async function createVideo(payload) {
+    await sbFetch("/rest/v1/editor_videos", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(payload)
+    });
+    await loadVideos();
+  }
+
+  async function deleteVideo(id) {
+    await sbFetch(`/rest/v1/editor_videos?id=eq.${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    });
+    await loadVideos();
+  }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    $("adminDashboardSection").classList.toggle("hidden", tab !== "admin-dashboard");
+    $("adminVideosSection").classList.toggle("hidden", tab !== "admin-videos");
+    $("adminSendSection").classList.toggle("hidden", tab !== "admin-send");
+    $("editorWorkspace").classList.toggle("hidden", tab !== "editor-view");
+    const showFilters = tab === "editor-view" || tab === "admin-videos";
+    $("filterChannel").classList.toggle("hidden", !showFilters);
+    $("filterStatus").classList.toggle("hidden", !showFilters);
+    renderAll();
+  }
+
+  function renderAdminDashboard() {
+    const inEdit = videos.filter(v => v.status === "editing").length;
+    const inReview = videos.filter(v => ["review", "adjustments"].includes(v.status)).length;
+    const approved = videos.filter(v => v.status === "approved").length;
+    const chNames = [...new Set([...KNOWN_CHANNELS.map(c => c.name), ...videos.map(v => v.channel_name).filter(Boolean)])];
+
+    $("adminKpis").innerHTML = `
+      <div class="kpi-card"><small>CANAIS ATIVOS</small><strong>${chNames.length}</strong></div>
+      <div class="kpi-card"><small>EM EDIÇÃO</small><strong>${inEdit}</strong></div>
+      <div class="kpi-card"><small>AGUARDANDO REVISÃO</small><strong>${inReview}</strong></div>
+      <div class="kpi-card"><small>APROVADOS</small><strong>${approved}</strong></div>
+    `;
+
+    $("adminChannelsGrid").innerHTML = chNames.map(name => {
+      const list = videos.filter(v => v.channel_name === name);
+      const ed = list.filter(v => v.status === "editing").length;
+      const rev = list.filter(v => ["review", "adjustments"].includes(v.status)).length;
+      const meta = KNOWN_CHANNELS.find(c => c.name === name);
+      return `<div class="channel-card" data-ch="${esc(name)}">
+        <span class="eyebrow">${esc(meta?.language ? meta.language.toUpperCase() : "CANAL")}</span>
+        <strong>${esc(name)}</strong>
+        <span class="muted">${list.length} vídeo(s) • ${ed} em edição • ${rev} em revisão</span>
+      </div>`;
+    }).join("");
+
+    $("adminChannelsGrid").querySelectorAll("[data-ch]").forEach(card => {
+      card.onclick = () => {
+        $("filterChannel").value = card.dataset.ch;
+        $("filterStatus").value = "all";
+        switchTab("admin-videos");
+      };
+    });
+  }
+
+  function renderAdminVideosTable() {
+    const ch = $("filterChannel").value;
+    const mode = $("filterStatus").value || "all";
+    let list = videos.filter(v => !ch || v.channel_name === ch);
+    if (mode === "queue") list = list.filter(v => ["scripting", "filming", "media", "editing", "adjustments"].includes(v.status));
+    else if (mode === "editing") list = list.filter(v => v.status === "editing");
+    else if (mode === "review") list = list.filter(v => ["review", "adjustments"].includes(v.status));
+    else if (mode === "approved") list = list.filter(v => v.status === "approved");
+
+    if (!list.length) {
+      $("adminVideosTable").innerHTML = `<p class="empty-msg">Nenhum vídeo cadastrado neste filtro.</p>`;
+      return;
+    }
+
+    $("adminVideosTable").innerHTML = `<table class="admin-table">
+      <thead><tr><th>Canal</th><th>Título</th><th>Palavras</th><th>Etapa</th><th>Obs. Editor</th><th>Ações</th></tr></thead>
+      <tbody>${list.map(v => {
+        const words = (v.script || "").trim() ? v.script.trim().split(/\s+/).length : 0;
+        return `<tr>
+          <td><strong>${esc(v.channel_name)}</strong></td>
+          <td>${esc(v.title)}</td>
+          <td>${words}</td>
+          <td>
+            <select class="row-status" data-id="${esc(v.id)}">
+              ${Object.entries(STATUS_MAP).map(([k, lbl]) => `<option value="${k}" ${v.status === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+            </select>
+          </td>
+          <td class="muted">${esc(v.editor_comment || "—")}</td>
+          <td>
+            <div class="doc-actions">
+              <button class="btn row-open" data-id="${esc(v.id)}" type="button">Abrir</button>
+              <button class="btn btn-danger row-del" data-id="${esc(v.id)}" type="button">Excluir</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+
+    $("adminVideosTable").querySelectorAll(".row-status").forEach(sel => {
+      sel.onchange = async () => { await updateVideo(sel.dataset.id, { status: sel.value }); toast("Etapa atualizada!"); };
+    });
+    $("adminVideosTable").querySelectorAll(".row-open").forEach(btn => {
+      btn.onclick = () => { selectedId = btn.dataset.id; switchTab("editor-view"); };
+    });
+    $("adminVideosTable").querySelectorAll(".row-del").forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm("Excluir este vídeo do painel online?")) return;
+        await deleteVideo(btn.dataset.id);
+        toast("Vídeo excluído!");
+      };
+    });
+  }
+
+  function renderEditorWorkspace() {
     const chSel = $("filterChannel");
     const stSel = $("filterStatus");
-    const curCh = chSel.value;
-    const channels = [...new Set(videos.map(v => v.channel_name).filter(Boolean))].sort();
-    chSel.innerHTML = `<option value="">Todos os Canais</option>` + channels.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-    if (curCh && channels.includes(curCh)) chSel.value = curCh;
-
     const mode = stSel.value || "queue";
     let list = videos.filter(v => !chSel.value || v.channel_name === chSel.value);
     if (mode === "queue") list = list.filter(v => ["scripting", "filming", "media", "editing", "adjustments"].includes(v.status));
     else if (mode === "editing") list = list.filter(v => v.status === "editing");
     else if (mode === "review") list = list.filter(v => ["review", "adjustments"].includes(v.status));
+    else if (mode === "approved") list = list.filter(v => v.status === "approved");
 
     const queueEl = $("queueList");
     const docEl = $("docPane");
@@ -101,7 +222,7 @@
     }).join("");
 
     queueEl.querySelectorAll("[data-id]").forEach(b => {
-      b.onclick = () => { selectedId = b.dataset.id; render(); };
+      b.onclick = () => { selectedId = b.dataset.id; renderEditorWorkspace(); };
     });
 
     const sel = list.find(v => v.id === selectedId) || list[0];
@@ -128,6 +249,7 @@
       <div class="doc-actions">
         <button id="stEditingBtn" class="btn" type="button">✂️ Em Edição</button>
         <button id="stReviewBtn" class="btn btn-ok" type="button">✅ Enviar p/ Revisão</button>
+        ${isAdmin ? `<button id="stApprovedBtn" class="btn" type="button">🚀 Aprovar</button><button id="edDeleteBtn" class="btn btn-danger" type="button">Excluir</button>` : ""}
         ${links}
       </div>
       <div class="doc-body">${esc(sel.script || "(Sem roteiro)")}</div>
@@ -149,16 +271,57 @@
     };
     $("stEditingBtn").onclick = async () => { await updateVideo(sel.id, { status: "editing" }); toast("Marcado como Em Edição"); };
     $("stReviewBtn").onclick = async () => { await updateVideo(sel.id, { status: "review" }); toast("Enviado para Revisão!"); };
+    if (isAdmin) {
+      $("stApprovedBtn").onclick = async () => { await updateVideo(sel.id, { status: "approved" }); toast("Vídeo Aprovado!"); };
+      $("edDeleteBtn").onclick = async () => {
+        if (!confirm("Excluir este vídeo?")) return;
+        await deleteVideo(sel.id);
+        toast("Vídeo excluído!");
+      };
+    }
     $("saveCommentBtn").onclick = async () => {
       await updateVideo(sel.id, { editor_comment: $("editorCommentInput").value.trim() });
       toast("Observação salva!");
     };
   }
 
+  function renderAll() {
+    const chSel = $("filterChannel");
+    const curCh = chSel.value;
+    const channels = [...new Set([...KNOWN_CHANNELS.map(c => c.name), ...videos.map(v => v.channel_name).filter(Boolean)])].sort();
+    chSel.innerHTML = `<option value="">Todos os Canais</option>` + channels.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    if (curCh && channels.includes(curCh)) chSel.value = curCh;
+
+    if (isAdmin) {
+      if (activeTab === "admin-dashboard") renderAdminDashboard();
+      else if (activeTab === "admin-videos") renderAdminVideosTable();
+      else if (activeTab === "editor-view") renderEditorWorkspace();
+    } else {
+      renderEditorWorkspace();
+    }
+  }
+
   async function showApp() {
+    const email = (session?.user?.email || "").toLowerCase();
+    isAdmin = email === ADMIN_EMAIL;
+
     $("loginView").classList.add("hidden");
     $("appView").classList.remove("hidden");
-    $("userEmailLabel").textContent = session?.user?.email || "Editor conectado";
+    $("portalTitle").textContent = isAdmin ? "YT Organizer · Painel Geral (Admin)" : "Painel do Editor";
+    $("userEmailLabel").textContent = `${email} (${isAdmin ? "Administrador" : "Editor"})`;
+    $("adminNav").classList.toggle("hidden", !isAdmin);
+
+    if (isAdmin) {
+      $("filterStatus").value = "all";
+      switchTab("admin-dashboard");
+    } else {
+      $("filterStatus").value = "queue";
+      $("adminDashboardSection").classList.add("hidden");
+      $("adminVideosSection").classList.add("hidden");
+      $("adminSendSection").classList.add("hidden");
+      $("editorWorkspace").classList.remove("hidden");
+    }
+
     try {
       await loadVideos();
     } catch (e) {
@@ -172,6 +335,7 @@
 
   function logout() {
     session = null;
+    isAdmin = false;
     localStorage.removeItem("yt_editor_session");
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
@@ -196,8 +360,52 @@
     };
     $("logoutBtn").onclick = logout;
     $("refreshBtn").onclick = () => loadVideos().then(() => toast("Atualizado!"));
-    $("filterChannel").onchange = render;
-    $("filterStatus").onchange = render;
+    $("filterChannel").onchange = renderAll;
+    $("filterStatus").onchange = renderAll;
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.onclick = () => switchTab(btn.dataset.tab);
+    });
+    $("goSendBtn").onclick = () => switchTab("admin-send");
+
+    $("sendFile").onchange = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const lines = (await file.text()).replace(/\r/g, "").split("\n").map(l => l.trim()).filter(Boolean);
+      if (lines.length) {
+        $("sendTitle").value = lines[0];
+        $("sendScript").value = lines.slice(1).join("\n\n");
+      }
+    };
+
+    $("adminSendForm").onsubmit = async e => {
+      e.preventDefault();
+      $("sendSubmitBtn").disabled = true;
+      try {
+        const chName = $("sendChannel").value;
+        const meta = KNOWN_CHANNELS.find(c => c.name === chName);
+        const now = new Date().toISOString();
+        const id = `ed_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+        await createVideo({
+          id,
+          channel_name: chName,
+          channel_language: meta?.language || "",
+          title: $("sendTitle").value.trim(),
+          script: $("sendScript").value.trim(),
+          status: $("sendStatus").value,
+          priority: $("sendPriority").value,
+          notes: $("sendNotes").value.trim(),
+          created_at: now,
+          updated_at: now
+        });
+        $("adminSendForm").reset();
+        toast("Vídeo enviado para o Painel do Editor!");
+        switchTab("admin-videos");
+      } catch (err) {
+        toast("Erro: " + err.message);
+      } finally {
+        $("sendSubmitBtn").disabled = false;
+      }
+    };
 
     try {
       const saved = JSON.parse(localStorage.getItem("yt_editor_session") || "null");
