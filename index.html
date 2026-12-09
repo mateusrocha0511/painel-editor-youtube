@@ -1,153 +1,614 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>YT Organizer — Painel Online</title>
-  <link rel="stylesheet" href="editor.css?v=2">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Organizer - Gestão de Canais em Escala</title>
+<link rel="stylesheet" href="styles.css?v=3">
+
 </head>
 <body>
-  <!-- Tela de Login -->
-  <div id="loginView" class="login-screen">
-    <div class="login-card">
-      <div class="brand-row">
+<!-- Login na Nuvem (Supabase) -->
+<div id="cloudLoginGate" class="auth-gate"><form id="cloudLoginForm" class="auth-card"><span class="brand-mark">▶</span><span class="eyebrow">YT ORGANIZER • ACESSO ONLINE 24H</span><h2>Entrar no Sistema</h2><p class="muted">Entre com seu e-mail e senha. Admin abre o painel completo; Editor abre o Painel do Editor.</p><label for="cloudLoginEmail">E-mail</label><input id="cloudLoginEmail" type="email" required placeholder="seu@email.com" autocomplete="username"><label for="cloudLoginPassword">Senha</label><input id="cloudLoginPassword" type="password" required placeholder="••••••••" autocomplete="current-password"><button id="cloudLoginBtn" type="submit" class="btn btn-primary">Entrar</button><p id="cloudLoginError" role="alert"></p></form></div>
+
+<!-- Painel Isolado Apenas para o Editor -->
+<div id="editorOnlyView" class="hidden" style="min-height:100vh;padding:20px 24px;max-width:1500px;margin:0 auto">
+  <header class="view-header" style="margin-bottom:18px">
+    <div class="view-header-row">
+      <div style="display:flex;align-items:center;gap:12px">
         <span class="brand-mark">▶</span>
-        <div>
-          <span class="eyebrow">YT ORGANIZER • ACESSO ONLINE 24H</span>
-          <h1>Entrar no Sistema</h1>
-        </div>
+        <div><span class="eyebrow">PAINEL EXCLUSIVO DO EDITOR</span><h2>Roteiros &amp; Edição</h2><small id="edOnlyEmail" class="muted"></small></div>
       </div>
-      <p class="muted">Entre com seu e-mail e senha. O sistema abre automaticamente o Painel Geral (Admin) ou o Painel do Editor.</p>
-      <form id="loginForm">
-        <label for="loginEmail">E-mail</label>
-        <input id="loginEmail" type="email" required placeholder="seu@email.com" autocomplete="username">
-        <label for="loginPassword">Senha</label>
-        <input id="loginPassword" type="password" required placeholder="••••••••" autocomplete="current-password">
-        <button id="loginBtn" type="submit" class="btn btn-primary full-btn">Entrar</button>
-        <p id="loginError" class="error-msg" role="alert"></p>
-      </form>
-      <div id="setupNotice" class="setup-box hidden">
-        <strong>Configuração pendente:</strong> Configure <code>config.js</code> com a URL e a chave pública do Supabase.
-      </div>
-    </div>
-  </div>
-
-  <!-- Painel Principal -->
-  <div id="appView" class="app-shell hidden">
-    <header class="topbar">
-      <div class="topbar-left">
-        <span class="brand-mark">▶</span>
-        <div>
-          <strong id="portalTitle">Painel do Editor</strong>
-          <small id="userEmailLabel" class="muted"></small>
-        </div>
-      </div>
-
-      <!-- Navegação exclusiva do Admin -->
-      <nav id="adminNav" class="admin-nav hidden">
-        <button class="nav-tab active" data-tab="admin-dashboard" type="button">Visão Geral &amp; Canais</button>
-        <button class="nav-tab" data-tab="admin-videos" type="button">Todos os Vídeos</button>
-        <button class="nav-tab" data-tab="admin-send" type="button">+ Enviar Vídeo</button>
-        <button class="nav-tab" data-tab="editor-view" type="button">Visão do Editor</button>
-      </nav>
-
-      <div class="topbar-controls">
-        <select id="filterChannel" aria-label="Filtrar por canal">
-          <option value="">Todos os Canais</option>
-        </select>
-        <select id="filterStatus" aria-label="Filtrar por etapa">
+      <div class="header-actions">
+        <select id="edOnlyChannel" class="filter-select"><option value="">Todos os Canais</option></select>
+        <select id="edOnlyStatus" class="filter-select">
           <option value="queue">Para Editar (Fila)</option>
           <option value="editing">✂️ Em Edição</option>
-          <option value="review">✅ Em Revisão</option>
-          <option value="approved">🚀 Aprovados</option>
+          <option value="review">✅ Enviados p/ Revisão</option>
           <option value="all">Todos os Vídeos</option>
         </select>
-        <button id="refreshBtn" class="btn btn-secondary" type="button">Atualizar</button>
-        <button id="logoutBtn" class="btn btn-secondary" type="button">Sair</button>
+        <button id="edOnlyRefresh" class="btn btn-secondary" type="button">Atualizar</button>
+        <button id="edOnlyLogout" class="btn btn-secondary" type="button">Sair</button>
       </div>
-    </header>
-
-    <!-- Visão Admin: Dashboard & Canais -->
-    <section id="adminDashboardSection" class="admin-section hidden">
-      <div class="kpi-grid" id="adminKpis"></div>
-      <h3 class="section-heading">Seus Canais</h3>
-      <div class="channels-grid" id="adminChannelsGrid"></div>
-    </section>
-
-    <!-- Visão Admin: Todos os Vídeos -->
-    <section id="adminVideosSection" class="admin-section hidden">
-      <div class="section-header">
-        <h3>Gerenciamento de Produção</h3>
-        <button id="goSendBtn" class="btn btn-primary" type="button">+ Enviar Novo Vídeo</button>
-      </div>
-      <div class="admin-table-wrap" id="adminVideosTable"></div>
-    </section>
-
-    <!-- Visão Admin: Enviar Novo Vídeo -->
-    <section id="adminSendSection" class="admin-section hidden">
-      <div class="send-card">
-        <h3>Enviar Novo Vídeo para o Editor</h3>
-        <p class="muted" style="margin-bottom:14px">Carregue um arquivo <code>.txt</code> (1ª linha = Título, restante = Roteiro) ou preencha abaixo.</p>
-        <form id="adminSendForm" class="send-form">
-          <div class="send-grid">
-            <div>
-              <label for="sendChannel">Canal</label>
-              <select id="sendChannel" required>
-                <option value="Dicas do Japão">Dicas do Japão</option>
-                <option value="Japoński Sposób">Japoński Sposób</option>
-                <option value="La Fórmula Japonesa">La Fórmula Japonesa</option>
-                <option value="Sabedoria Japonesa">Sabedoria Japonesa</option>
-              </select>
-            </div>
-            <div>
-              <label for="sendStatus">Etapa Inicial</label>
-              <select id="sendStatus">
-                <option value="editing">✂️ Em Edição (Direto p/ Editor)</option>
-                <option value="scripting">✏️ Roteiro</option>
-                <option value="review">✅ Revisão</option>
-              </select>
-            </div>
-            <div>
-              <label for="sendPriority">Prioridade</label>
-              <select id="sendPriority">
-                <option value="normal">Normal</option>
-                <option value="high">Alta</option>
-                <option value="urgent">Urgente</option>
-              </select>
-            </div>
-            <div>
-              <label for="sendFile">Importar arquivo (.txt)</label>
-              <input id="sendFile" type="file" accept=".txt,.md">
-            </div>
-          </div>
-          <label for="sendTitle">Título do Vídeo</label>
-          <input id="sendTitle" type="text" required placeholder="Título do vídeo">
-          <label for="sendNotes">Observações para o Editor (opcional)</label>
-          <input id="sendNotes" type="text" placeholder="Ex.: Estilo Dark Empire 16:9, prioridade alta...">
-          <label for="sendScript">Roteiro Completo</label>
-          <textarea id="sendScript" rows="10" required placeholder="Cole ou carregue o roteiro completo..."></textarea>
-          <div class="doc-actions" style="margin-top:10px">
-            <button id="sendSubmitBtn" class="btn btn-primary" type="submit">Salvar e Enviar para o Editor</button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <!-- Visão do Editor (e aba "Visão do Editor" do Admin) -->
-    <main id="editorWorkspace" class="workspace hidden">
-      <aside class="queue-pane" id="queueList">
-        <p class="empty-msg">Carregando roteiros...</p>
-      </aside>
-      <section class="doc-pane" id="docPane">
-        <p class="empty-msg">Selecione um vídeo à esquerda para ler o título e o roteiro completo.</p>
-      </section>
-    </main>
+    </div>
+  </header>
+  <div class="editor-portal">
+    <div class="editor-queue" id="edOnlyQueue"></div>
+    <div class="editor-doc-pane" id="edOnlyDoc"></div>
   </div>
+  <div id="edOnlyToast" class="toast hidden" role="status"></div>
+</div>
 
-  <div id="toast" class="toast hidden" role="status"></div>
+<div class="app-container hidden">
+<!-- Sidebar -->
+<aside class="sidebar">
+<div class="sidebar-header"><span class="brand-mark">▶</span><div><h1>YT Organizer</h1><small>GESTÃO MULTICANAIS</small></div><span class="sidebar-badge">PRO</span></div>
+<nav class="sidebar-nav" aria-label="Navegação principal"><span class="nav-heading">ESPAÇO DE TRABALHO</span><button class="nav-item active" data-view="dashboard" title="Dashboard"><span class="nav-icon" data-icon="dashboard"></span><span class="nav-label">Dashboard</span></button><button class="nav-item " data-view="channels" title="Meus Canais"><span class="nav-icon" data-icon="channels"></span><span class="nav-label">Meus Canais</span></button><button class="nav-item " data-view="kanban" title="Produção de Vídeos"><span class="nav-icon" data-icon="video"></span><span class="nav-label">Produção de Vídeos</span></button><button class="nav-item " data-view="editor" title="Painel do Editor"><span class="nav-icon" data-icon="file"></span><span class="nav-label">Painel do Editor</span></button><button class="nav-item " data-view="calendar" title="Calendário Editorial"><span class="nav-icon" data-icon="calendar"></span><span class="nav-label">Calendário Editorial</span></button><button class="nav-item " data-view="financial" title="Financeiro"><span class="nav-icon" data-icon="wallet"></span><span class="nav-label">Financeiro</span></button><button class="nav-item " data-view="analytics" title="Analytics"><span class="nav-icon" data-icon="chart"></span><span class="nav-label">Analytics</span></button><button class="nav-item " data-view="team" title="Equipe e Funcionários"><span class="nav-icon" data-icon="users"></span><span class="nav-label">Equipe e Funcionários</span></button><button class="nav-item " data-view="assets" title="Biblioteca de Arquivos"><span class="nav-icon" data-icon="folder"></span><span class="nav-label">Biblioteca de Arquivos</span></button><button class="nav-item " data-view="alerts" title="Alertas e Notificações"><span class="nav-icon" data-icon="bell"></span><span class="nav-label">Alertas e Notificações</span></button><button class="nav-item " data-view="settings" title="Configurações"><span class="nav-icon" data-icon="settings"></span><span class="nav-label">Configurações</span></button><span class="nav-heading">FERRAMENTAS DE PRODUÇÃO</span>
+<button class="nav-item" data-view="creation" title="Novo projeto"><span class="nav-icon" data-icon="plus"></span><span class="nav-label">Novo projeto</span></button>
+<button class="nav-item" data-view="scripts" title="Roteiros"><span class="nav-icon" data-icon="file"></span><span class="nav-label">Roteiros e projetos</span></button>
+<button class="nav-item" data-view="automation" title="Produção Automatizada"><span class="nav-icon" data-icon="spark"></span><span class="nav-label">Produção Automatizada</span></button>
+<button class="nav-item" data-view="jarvis" title="JARVIS"><span class="nav-icon" data-icon="spark"></span><span class="nav-label">JARVIS · Assistente IA</span></button></nav>
+<div class="sidebar-footer"><div class="storage-info"><span class="storage-label">PERSISTÊNCIA LOCAL • SQLITE</span><span id="storageStatus" role="status">Conectando…</span></div><div class="admin-profile"><span class="avatar">AD</span><div><strong>Administrador</strong><small>Espaço de trabalho local</small></div><button id="logoutBtn" class="icon-button" title="Sair" aria-label="Sair" data-icon="logout"></button></div></div></aside>
 
-  <script src="config.js?v=2"></script>
-  <script src="editor.js?v=2"></script>
+<!-- Main Content -->
+<main class="main-content">
+<div class="topbar"><div class="workspace-label">Workspace <span>/</span> <strong id="breadcrumb">Dashboard</strong></div><div class="topbar-actions"><label class="global-search"><span data-icon="search"></span><input id="globalSearch" type="search" aria-label="Buscar canais e projetos" placeholder="Buscar canais, projetos…"><kbd>/</kbd></label><select id="globalPeriod" aria-label="Período das métricas"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button id="topAlertsBtn" class="icon-button" title="Alertas" aria-label="Abrir alertas" data-icon="bell"></button></div></div>
+<div id="globalResults" class="search-results hidden"></div><div id="saveError" class="alert alert-danger hidden" role="alert"></div>
+<div id="legacyBanner" class="alert alert-info hidden"><span>Há dados do sistema anterior neste navegador. A importação preserva os registros atuais.</span><button id="migrateLocalBtn" class="btn btn-secondary">Importar dados locais</button></div>
+<!-- Dashboard View -->
+<section id="dashboard" class="view active"><header class="view-header"><div class="view-header-row"><div><span class="eyebrow">VISÃO GERAL DA OPERAÇÃO</span><h2>Central de Comando</h2><p class="view-subtitle">Seus canais, sua produção. Tudo sob controle.</p></div><div class="header-actions"><span id="todayLabel" class="date-chip"></span><button class="btn btn-primary" data-go="creation">+ Novo projeto</button></div></div></header><div id="dashboardContent"></div></section>
+
+<!-- Channels View -->
+<section id="channels" class="view"><header class="view-header"><div class="view-header-row"><div><span class="eyebrow">SEU PORTFÓLIO</span><h2>Meus Canais</h2><p class="view-subtitle">Organize, compare e acompanhe cada canal da operação.</p></div><div class="header-actions"><button id="exportChannelsBtn" class="btn btn-secondary">Exportar CSV</button><label class="btn btn-secondary">Importar CSV<input id="channelCsvInput" type="file" accept=".csv" hidden></label><button id="addChannelBtn" class="btn btn-primary">+ Novo Canal</button></div></div></header>
+<div class="filter-panel"><label class="search-field"><span data-icon="search"></span><input id="channelSearch" type="search" placeholder="Nome, URL ou Channel ID" aria-label="Buscar canais"></label><select id="channelFilterNiche" aria-label="Nicho"></select><select id="channelFilterStatus" aria-label="Status"><option value="">Todos os status</option><option value="active">Ativo</option><option value="growing">Crescimento</option><option value="monetized">Monetizado (legado)</option><option value="paused">Pausado</option><option value="sold">Vendido</option><option value="archived">Arquivado</option></select><select id="channelFilterCountry" aria-label="País"></select><select id="channelFilterLanguage" aria-label="Idioma"></select><select id="channelFilterManager" aria-label="Responsável"></select><select id="channelFilterMonetization" aria-label="Monetização"><option value="">Toda monetização</option><option value="confirmed">Confirmada manualmente</option><option value="unconfirmed">Sem confirmação</option></select><input id="channelSubniche" placeholder="Subnicho" aria-label="Filtrar subnicho"></div>
+<div class="list-toolbar"><span id="channelsCount" class="muted"></span><div class="header-actions"><select id="channelSort" aria-label="Ordenar canais"><option value="name">Nome A–Z</option><option value="views">Maior desempenho no período</option><option value="worst">Menor desempenho no período</option><option value="revenue">Maior estimativa</option><option value="recent">Mais recentes</option></select><button id="tableModeBtn" class="btn btn-secondary" aria-pressed="true">Tabela</button><button id="cardsModeBtn" class="btn btn-secondary" aria-pressed="false">Cards</button></div></div><div id="channelsGrid" class="table-shell"></div><div id="channelsPagination" class="pagination"></div>
+<div id="csvPreview" class="panel hidden"></div></section>
+
+<!-- Kanban View -->
+<section id="kanban" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>Pipeline de Produção</h2>
+<p class="view-subtitle">Arraste os cards entre as colunas para atualizar o status</p>
+</div>
+<div class="header-actions">
+<select id="kanbanFilterChannel" class="filter-select">
+<option value="">Todos os Canais</option>
+</select>
+<select id="kanbanFilterAssignee" class="filter-select">
+<option value="">Todos os Responsáveis</option>
+</select>
+</div>
+</div>
+</header>
+<div class="production-actions"><button class="btn btn-primary" data-go="creation">+ Novo projeto</button><span class="muted">Agendamento interno • Publicações no YouTube exigem ação externa</span></div><div class="kanban-board" id="kanbanBoard">
+<div class="kanban-column" data-status="idea">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Ideia</span>
+<span class="kanban-count" id="count-idea">0</span>
+</div>
+<div class="kanban-cards" id="kanban-idea"></div>
+</div>
+<div class="kanban-column" data-status="scripting">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Roteiro</span>
+<span class="kanban-count" id="count-scripting">0</span>
+</div>
+<div class="kanban-cards" id="kanban-scripting"></div>
+</div>
+<div class="kanban-column" data-status="filming">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Narração</span>
+<span class="kanban-count" id="count-filming">0</span>
+</div>
+<div class="kanban-cards" id="kanban-filming"></div>
+</div>
+<div class="kanban-column" data-status="media"><div class="kanban-column-header"><span class="kanban-column-title">Seleção de Mídias</span><span class="kanban-count" id="count-media">0</span></div><div class="kanban-cards" id="kanban-media"></div></div>
+<div class="kanban-column" data-status="editing">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Edição</span>
+<span class="kanban-count" id="count-editing">0</span>
+</div>
+<div class="kanban-cards" id="kanban-editing"></div>
+</div>
+<div class="kanban-column" data-status="thumbnail"><div class="kanban-column-header"><span class="kanban-column-title">Thumbnail</span><span class="kanban-count" id="count-thumbnail">0</span></div><div class="kanban-cards" id="kanban-thumbnail"></div></div>
+<div class="kanban-column" data-status="review">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Revisão</span>
+<span class="kanban-count" id="count-review">0</span>
+</div>
+<div class="kanban-cards" id="kanban-review"></div>
+</div>
+<div class="kanban-column" data-status="adjustments"><div class="kanban-column-header"><span class="kanban-column-title">Ajustes</span><span class="kanban-count" id="count-adjustments">0</span></div><div class="kanban-cards" id="kanban-adjustments"></div></div>
+<div class="kanban-column" data-status="approved"><div class="kanban-column-header"><span class="kanban-column-title">Aprovado</span><span class="kanban-count" id="count-approved">0</span></div><div class="kanban-cards" id="kanban-approved"></div></div>
+<div class="kanban-column" data-status="ready">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Agendado</span>
+<span class="kanban-count" id="count-ready">0</span>
+</div>
+<div class="kanban-cards" id="kanban-ready"></div>
+</div>
+<div class="kanban-column" data-status="published">
+<div class="kanban-column-header">
+<span class="kanban-column-title">Publicado</span>
+<span class="kanban-count" id="count-published">0</span>
+</div>
+<div class="kanban-cards" id="kanban-published"></div>
+</div>
+</div>
+</section>
+
+<!-- Creation View -->
+<section id="creation" class="view">
+<header class="view-header">
+<h2>Área de Criação</h2>
+<p class="view-subtitle">Planeje e organize seus próximos vídeos</p>
+</header>
+<form id="creationForm" class="creation-form">
+<div class="form-grid">
+<div class="form-group full-width">
+<label for="videoTitle">Título do Vídeo *</label>
+<input type="text" id="videoTitle" required placeholder="Ex: Como organizar seu tempo em 5 passos">
+</div>
+<div class="form-group">
+<label for="videoChannel">Canal *</label>
+<select id="videoChannel" required>
+<option value="">Selecione um canal</option>
+</select>
+</div>
+<div class="form-group">
+<label for="videoAccount">Conta / Email</label>
+<input type="text" id="videoAccount" placeholder="conta@gmail.com">
+</div>
+<div class="form-group">
+<label for="videoAssignee">Responsável</label>
+<select id="videoAssignee">
+<option value="">Selecione...</option>
+</select>
+</div>
+<div class="form-group">
+<label for="videoPriority">Prioridade</label>
+<select id="videoPriority">
+<option value="normal">Normal</option>
+<option value="high"> Alta</option>
+<option value="urgent">🚨 Urgente</option>
+</select>
+</div>
+<div class="form-group"><label for="videoLanguage">Idioma</label><input id="videoLanguage" type="text"></div><div class="form-group"><label for="videoDuration">Duração prevista (minutos)</label><input id="videoDuration" type="number"></div><div class="form-group"><label for="videoAudioUrl">Narração — link autorizado</label><input id="videoAudioUrl" type="url"></div><div class="form-group"><label for="videoThumbnailUrl">Thumbnail — link</label><input id="videoThumbnailUrl" type="url"></div><div class="form-group"><label for="videoMaterialsUrl">Pasta privada de materiais — link</label><input id="videoMaterialsUrl" type="url"></div><div class="form-group full-width"><label for="videoTags">Tags (separadas por vírgula)</label>
+<input type="text" id="videoTags" placeholder="produtividade, organização, dicas">
+<small class="form-hint">Use tags relevantes para SEO e descoberta</small>
+</div>
+<div class="form-group full-width">
+<label for="videoDescription">Descrição</label>
+<textarea id="videoDescription" rows="4" placeholder="Descrição que aparecerá abaixo do vídeo..."></textarea>
+</div>
+<div class="form-group full-width">
+<label for="videoScript">Roteiro Completo</label><label class="btn btn-secondary script-import">Importar roteiro .txt<input id="scriptTextInput" type="file" accept=".txt,text/plain" hidden></label>
+<textarea id="videoScript" rows="12" placeholder="Escreva o roteiro completo do vídeo aqui..."></textarea>
+</div>
+<div class="form-group">
+<label for="videoStatus">Status</label>
+<select id="videoStatus">
+<option value="idea">Ideia</option>
+<option value="scripting">✏️ Roteirizando</option>
+<option value="filming">Narração</option>
+<option value="media">Seleção de Mídias</option><option value="thumbnail">Thumbnail</option><option value="adjustments">Ajustes</option><option value="editing">✂️ Editando</option>
+<option value="review">Revisão</option>
+<option value="approved">Aprovado</option><option value="ready">Agendado</option>
+<option value="published">Publicado</option>
+</select>
+</div>
+<div class="form-group">
+<label for="videoDate">Data de Publicação</label>
+<input type="date" id="videoDate">
+</div>
+<div class="form-group">
+<label for="videoDeadline">Prazo de Entrega</label>
+<input type="date" id="videoDeadline">
+</div>
+<div class="form-group full-width">
+<label class="checkbox-label">
+<input type="checkbox" id="checkThumbnail"> Thumbnail pronta
+</label>
+<label class="checkbox-label">
+<input type="checkbox" id="checkTags"> Tags otimizadas
+</label>
+<label class="checkbox-label">
+<input type="checkbox" id="checkDescription"> Descrição com links
+</label>
+<label class="checkbox-label">
+<input type="checkbox" id="checkEndscreen"> Endscreen configurado
+</label>
+</div>
+</div>
+<div class="form-actions">
+<button type="button" class="btn btn-secondary" id="clearFormBtn">Limpar</button>
+<button type="submit" class="btn btn-primary">Salvar Roteiro</button>
+</div>
+</form>
+</section>
+
+<!-- Editor Portal View -->
+<section id="editor" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<span class="eyebrow">ÁREA DE TRABALHO DO EDITOR</span>
+<h2>Painel do Editor</h2>
+<p class="view-subtitle">Visualize título e roteiro completo por canal (substitui o envio manual no Google Docs).</p>
+</div>
+<div class="header-actions">
+<select id="editorFilterChannel" class="filter-select" aria-label="Filtrar por canal"><option value="">Todos os Canais</option></select>
+<select id="editorFilterStatus" class="filter-select" aria-label="Filtrar por etapa">
+<option value="queue">Para Editar (Fila do Editor)</option>
+<option value="editing">✂️ Editando agora</option>
+<option value="review">Revisão / Ajustes</option>
+<option value="all">Todos os Projetos</option>
+</select>
+<button id="editorImportOpenBtn" class="btn btn-primary" type="button">+ Importar Título + Roteiro (.txt)</button>
+</div>
+</div>
+</header>
+<div id="editorImportBox" class="panel hidden" style="margin-bottom:16px">
+<div class="view-header-row" style="margin-bottom:12px">
+<strong>Enviar novo Título + Roteiro para o Painel do Editor</strong>
+<button id="editorImportCancel" class="btn btn-secondary" type="button">Fechar</button>
+</div>
+<div class="form-grid">
+<div class="form-group"><label for="editorImportChannel">Canal</label><select id="editorImportChannel"></select></div>
+<div class="form-group"><label for="editorImportFile">Arquivo (.txt — 1ª linha = Título, restante = Roteiro)</label><input id="editorImportFile" type="file" accept=".txt,.md"></div>
+<div class="form-group full-width"><label for="editorImportTitle">Título</label><input id="editorImportTitle" type="text" placeholder="Título do vídeo"></div>
+<div class="form-group full-width"><label for="editorImportScript">Roteiro</label><textarea id="editorImportScript" rows="6" placeholder="Cole ou carregue o roteiro completo..."></textarea></div>
+</div>
+<div class="form-actions"><button id="editorImportSave" class="btn btn-primary" type="button">Enviar para o Editor</button></div>
+</div>
+<div class="editor-portal">
+<div class="editor-queue" id="editorQueue"></div>
+<div class="editor-doc-pane" id="editorDocPane">
+<p class="empty-state">Selecione um vídeo à esquerda para ler o título e o roteiro completo.</p>
+</div>
+</div>
+</section>
+
+<!-- Scripts View -->
+<section id="scripts" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>Todos os Roteiros</h2>
+<p class="view-subtitle">Histórico completo de produções</p>
+</div>
+<div class="filter-group">
+<select id="filterChannel" class="filter-select">
+<option value="">Todos os Canais</option>
+</select>
+<select id="filterStatus" class="filter-select">
+<option value="">Todos os Status</option>
+<option value="idea">Ideia</option>
+<option value="scripting">✏️ Roteirizando</option>
+<option value="filming">Narração</option>
+<option value="media">Seleção de Mídias</option><option value="thumbnail">Thumbnail</option><option value="adjustments">Ajustes</option><option value="editing">✂️ Editando</option>
+<option value="review">Revisão</option>
+<option value="approved">Aprovado</option><option value="ready">Agendado</option>
+<option value="published">Publicado</option>
+</select>
+</div>
+</div>
+</header>
+<div id="scriptsList" class="scripts-list">
+<p class="empty-state">Nenhum roteiro encontrado</p>
+</div>
+</section>
+
+<!-- Assets Library View -->
+<section id="assets" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>Biblioteca de Ativos</h2>
+<p class="view-subtitle">Recursos reutilizáveis para escala</p>
+</div>
+<button class="btn btn-primary" id="addAssetBtn">+ Novo Ativo</button>
+</div>
+</header>
+<div class="assets-tabs">
+<button class="asset-tab active" data-tab="prompts">🤖 Prompts IA</button>
+<button class="asset-tab" data-tab="ctas">📣 CTAs Padrão</button>
+<button class="asset-tab" data-tab="templates">🎨 Templates</button>
+<button class="asset-tab" data-tab="links">🔗 Links Úteis</button>
+</div>
+<div id="assetsContainer" class="assets-grid">
+<p class="empty-state">Nenhum ativo cadastrado</p>
+</div>
+</section>
+
+<!-- Team View -->
+<section id="team" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>Gestão de Equipe</h2>
+<p class="view-subtitle">Membros e suas responsabilidades</p>
+</div>
+<button class="btn btn-primary" id="addMemberBtn">+ Novo Membro</button>
+</div>
+</header>
+<div id="teamGrid" class="team-grid">
+<p class="empty-state">Nenhum membro cadastrado</p>
+</div>
+</section>
+
+<!-- Financial View -->
+<section id="financial" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>💰 Financeiro — Estimativas</h2>
+<p class="view-subtitle">Receita estimada por RPM configurável · Não é receita oficial</p>
+</div>
+<button class="btn btn-secondary" id="exportFinancialCsvBtn">📥 Exportar CSV</button>
+</div>
+</header>
+<div class="alerts-container">
+<div class="alert alert-info"><span class="alert-icon">ℹ️</span>Todos os valores são <strong>estimativas</strong> baseadas em RPM configurado manualmente. Não representam receita real, pagamentos ou saldo bancário.</div>
+</div>
+<div id="financialKpis" class="stats-grid"></div>
+<div id="financialContent" class="dashboard-grid"></div>
+</section>
+
+<!-- Calendar View -->
+<section id="calendar" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>📅 Calendário Editorial</h2>
+<p class="view-subtitle">Planejamento de publicações e prazos de produção</p>
+</div>
+<div class="header-actions">
+<select id="calendarFilterChannel" aria-label="Canal do calendário" class="filter-select"><option value="">Todos os Canais</option></select>
+<select id="calendarFilterStatus" aria-label="Status do calendário" class="filter-select"><option value="">Todos os Status</option></select>
+</div>
+</div>
+</header>
+<div class="production-actions"><button id="importYoutubeVideosBtn" class="btn btn-primary">Importar vídeos do YouTube</button><span id="calendarSummary" class="muted"></span></div><p id="calendarSyncStatus" role="status" class="muted"></p>
+<div id="calendarContainer" class="recent-section">
+<p class="empty-state">Carregando calendário...</p>
+</div>
+</section>
+
+<!-- Alerts View -->
+<section id="alerts" class="view">
+<header class="view-header">
+<div class="view-header-row">
+<div>
+<h2>🔔 Central de Alertas</h2>
+<p class="view-subtitle">Notificações operacionais e inteligência do sistema</p>
+</div>
+<div class="header-actions">
+<select id="alertsFilterSeverity" class="filter-select">
+<option value="">Todas as Gravidades</option>
+<option value="critical">🚨 Crítico</option>
+<option value="warning">⚠️ Atenção</option>
+<option value="info">ℹ️ Informativo</option>
+</select>
+<button class="btn btn-secondary" id="ackAllAlertsBtn">✅ Reconhecer Todos</button>
+</div>
+</div>
+</header>
+<div id="alertsList" class="alerts-container">
+<p class="empty-state">Nenhum alerta ativo</p>
+</div>
+</section>
+
+<!-- Settings View -->
+<section id="settings" class="view"><header class="view-header"><span class="eyebrow">ADMINISTRAÇÃO</span><h2>Configurações e integrações</h2><p class="view-subtitle">Credenciais no servidor. Controle da operação neste espaço.</p></header><div class="settings-container">
+<div class="settings-card"><h3>YouTube Data API v3</h3><p id="integrationStatus" class="settings-description"></p><form id="youtubeApiForm" autocomplete="off"><label for="youtubeApiKey">Chave da API do YouTube</label><input type="password" id="youtubeApiKey" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Cole sua chave da YouTube Data API v3" required minlength="20" maxlength="256"><p class="form-hint">A chave é enviada ao servidor ao salvar e não será exibida novamente. Deixe vazio para manter a chave atual. Ao salvar outra chave, ela substituirá a configuração usada por este aplicativo.</p><div class="form-actions"><button id="saveYoutubeApiBtn" class="btn btn-primary" type="submit">Salvar chave</button></div></form><p class="form-hint">Após salvar, clique em Testar conexão. A coleta horária continua disponível com <code>YOUTUBE_AUTO_SYNC=1</code> no servidor.</p><div class="form-actions"><button id="testApiBtn" class="btn btn-secondary">Testar conexão</button><button id="syncAllMetricsBtn" class="btn btn-primary">Sincronizar métricas</button></div><div id="apiStatus" role="status"></div><div id="syncStatus" role="status"></div><div id="syncRuns"></div></div>
+<div class="settings-card"><h3>Importar canal do YouTube</h3><p class="settings-description">Channel ID, @handle ou URL HTTPS. Importação sem histórico retroativo.</p><label for="importChannelUrl">Canal</label><input id="importChannelUrl" placeholder="https://youtube.com/@canal"><div class="form-actions"><button id="importChannelBtn" class="btn btn-primary">Consultar canal</button></div><div id="importPreview" class="import-preview hidden"></div></div>
+<div class="settings-card"><h3>Backup e migração de dados</h3><p class="settings-description">Importações mesclam registros por ID, preservam os existentes e criam cópia SQLite antes de gravar. Credenciais antigas são descartadas da importação.</p><div class="form-actions"><button id="exportBackupBtn" class="btn btn-primary">Exportar JSON</button><label class="btn btn-secondary">Importar JSON<input id="importBackupInput" type="file" accept=".json" hidden></label><button id="sqliteBackupBtn" class="btn btn-secondary">Criar backup SQLite</button></div><div id="backupStatus" role="status"></div><p class="form-hint">Supabase anterior não foi alterado. Para migrar, exporte um backup na origem anterior e importe aqui. O conector remoto precisa de revisão de autenticação/RLS antes de voltar à operação.</p></div>
+<form id="alertRulesForm" class="settings-card"><h3>Regras de alertas</h3><label for="inactiveDays">Dias sem publicação (com última data conhecida)</label><input id="inactiveDays" type="number" min="1" max="365"><label for="staleHours">Horas sem coleta</label><input id="staleHours" type="number" min="1" max="720"><label for="dropPercent">Queda mínima de views (%) em janelas de 7 dias</label><input id="dropPercent" type="number" min="1" max="100"><div class="form-actions"><button class="btn btn-primary">Salvar regras</button></div></form>
+</div></section>
+<section id="jarvis" class="view">
+<header class="view-header"><span class="eyebrow">ASSISTENTE DE VOZ • CODEX</span><h2>JARVIS</h2><p class="view-subtitle">Transforme os dados dos seus canais em decisões, ideias e próximos roteiros.</p></header>
+<div class="jarvis-layout"><aside class="panel jarvis-controls"><h3>Conexão com o Codex</h3><p id="jarvisConnection" role="status" class="muted">Abra o assistente para verificar a conexão.</p>
+<label for="jarvisModel">Motor de inteligência</label><input id="jarvisModel" value="Codex · conta ChatGPT" readonly>
+<div class="header-actions"><button id="jarvisTest" class="btn btn-secondary" type="button">Testar conexão</button></div>
+<label for="jarvisChannel">Contexto da conversa</label><select id="jarvisChannel"><option value="">Todos os canais</option></select>
+<p class="form-hint">O contexto inclui os canais, as publicações importadas e os prazos dos projetos. Cada canal mantém sua própria conversa.</p>
+<h3>Comece por aqui</h3><div class="jarvis-prompts">
+<button type="button" data-jarvis-prompt="Faça um resumo dos canais e das últimas publicações. Aponte prioridades com base nos dados disponíveis.">Resumo da operação</button>
+<button type="button" data-jarvis-prompt="Analise os títulos dos vídeos já publicados e sugira 5 ideias novas, evitando repetir esses temas. Identifique as ideias como sugestões.">Ideias para novos vídeos</button>
+<button type="button" data-jarvis-prompt="Proponha um plano editorial de 7 dias a partir de hoje, respeitando o idioma dos canais e evitando temas recentes. Apresente como sugestão para revisão, sem alterar o calendário.">Plano editorial de 7 dias</button>
+<button type="button" data-jarvis-prompt="Com base no nicho e no idioma do canal selecionado, proponha um título e uma estrutura de roteiro com gancho, desenvolvimento e encerramento.">Estrutura de roteiro</button></div>
+<p class="form-hint">A fala é transcrita no computador. A mensagem e o contexto selecionado são enviados ao Codex usando seu login do ChatGPT e os limites da sua conta. A resposta usa uma voz neural em português, gerada no computador.</p></aside>
+<div class="panel jarvis-chat"><div class="jarvis-chat-heading"><span class="status-dot" aria-hidden="true"></span><strong>Conversa com JARVIS</strong><span class="muted">Codex · voz em português</span></div>
+<div class="jarvis-voice-bar"><div class="jarvis-wake-controls"><label for="jarvisNeuralVoice">Voz neural</label><select id="jarvisNeuralVoice"><option value="pm_alex">Alex · masculino</option><option value="pm_santa">Santa · masculino</option><option value="pf_dora">Dora · feminino</option></select><button id="jarvisWakeToggle" class="btn btn-primary" type="button" disabled>Ligar escuta: “JARVIS”</button><p id="jarvisWakeStatus" role="status">Escuta por nome desligada.</p></div><div><strong>Converse por voz</strong><p id="jarvisVoiceStatus" role="status">Verificando microfone…</p></div><div class="header-actions"><button id="jarvisPrepareVoice" class="btn btn-secondary hidden" type="button">Preparar reconhecimento de voz</button><button id="jarvisMic" class="btn btn-primary" type="button" disabled>🎙 Falar com JARVIS</button><button id="jarvisStopVoice" class="btn btn-secondary" type="button">Parar voz</button></div><label class="jarvis-voice-toggle"><input id="jarvisAutoSpeak" type="checkbox" checked> Ler as respostas em voz alta</label><small class="muted">Com a escuta ligada, diga “JARVIS” e faça seu pedido. Você também pode chamar “JARVIS”, esperar a confirmação e depois falar. A fala termina automaticamente após uma pausa. A gravação manual continua disponível por até 30 segundos.</small></div><div id="jarvisHistory" role="log" aria-label="Histórico da conversa" aria-live="polite"></div><form id="jarvisForm"><label for="jarvisInput">Sua mensagem</label><textarea id="jarvisInput" rows="4" maxlength="4000" required placeholder="Ex.: O que devo priorizar nos meus canais esta semana?"></textarea><div class="jarvis-send-row"><span class="muted">Os dados são consultados ao enviar cada mensagem.</span><button id="jarvisSend" class="btn btn-primary" type="submit" disabled>Enviar ao JARVIS</button></div></form><p id="jarvisError" role="status"></p></div></div>
+</section>
+<section id="analytics" class="view"><header class="view-header"><span class="eyebrow">MÉTRICAS PÚBLICAS</span><h2>Analytics e comparativos</h2><p class="view-subtitle">País e idioma representam o cadastro dos canais, não a localização da audiência.</p></header><div id="analyticsContent"></div></section>
+<section id="channel-detail" class="view"><div id="channelDetailContent"></div></section>
+<section id="automation" class="view"><header class="view-header"><span class="eyebrow">PIPELINE • PRÉ-PRODUÇÃO</span><h2>Produção Automatizada</h2><p class="view-subtitle">Preparação de roteiros e planos de cena com persistência no servidor.</p></header><div class="alert alert-info">Preparação disponível. Narração, alinhamento, validação multimodal e renderização ainda não estão configurados. Nenhuma mídia externa é baixada.</div><form id="automationForm" class="panel inline-form"><label for="automationProject">Projeto com roteiro</label><select id="automationProject" required></select><button class="btn btn-primary">Preparar plano de cenas</button></form><div id="automationJobs"></div></section>
+</main>
+</div>
+
+<!-- Modal: Add/Edit Channel -->
+<div id="channelModal" class="modal hidden">
+<div class="modal-overlay"></div>
+<div class="modal-content modal-large">
+<div class="modal-header">
+<h3 id="channelModalTitle">Novo Canal</h3>
+<button class="modal-close" id="closeChannelModal">×</button>
+</div>
+<form id="channelForm" class="modal-body">
+<input type="hidden" id="channelId">
+<div class="form-grid">
+<div class="form-group">
+<label for="channelName">Nome do Canal *</label>
+<input type="text" id="channelName" required placeholder="Ex: Canal Tech">
+</div>
+<div class="form-group">
+<label for="channelAccount">Conta / Email</label>
+<input type="text" id="channelAccount" placeholder="email@gmail.com">
+</div>
+<div class="form-group">
+<label for="channelBrandAccount">Conta Mestra (Brand)</label>
+<input type="text" id="channelBrandAccount" placeholder="Ex: Brand Account A">
+</div>
+<div class="form-group">
+<label for="channelNiche">Nicho / Macro-Tema *</label>
+<input type="text" id="channelNiche" placeholder="Ex: Finanças, Games, Cortes">
+</div>
+<div class="form-group">
+<label for="channelCategory">Categoria Específica</label>
+<input type="text" id="channelCategory" placeholder="Ex: Investimentos, FPS, Podcasts">
+</div>
+<div class="form-group">
+<label for="channelManager">Gestor Responsável</label>
+<select id="channelManager">
+<option value="">Selecione...</option>
+</select>
+</div>
+<div class="form-group">
+<label for="channelStatus">Status do Canal</label>
+<select id="channelStatus">
+<option value="active">🟢 Ativo</option>
+<option value="growing">📈 Em Crescimento</option>
+<option value="monetized">💰 Monetizado</option>
+<option value="paused">⏸️ Pausado</option>
+<option value="sold">💸 Vendido</option><option value="archived">Arquivado</option>
+</select>
+</div>
+<div class="form-group">
+<label for="channelMonthlyGoal">Meta Mensal (vídeos)</label>
+<input type="number" id="channelMonthlyGoal" placeholder="30" min="0">
+</div>
+<div class="form-group">
+<label for="channelLastPost">Última Postagem</label>
+<input type="date" id="channelLastPost">
+</div>
+<div class="form-group">
+<label for="channelUrl">URL do Canal</label>
+<input type="url" id="channelUrl" placeholder="https://youtube.com/@canal">
+</div>
+<div class="form-group"><label for="channelYoutubeId">YouTube Channel ID</label><input type="text" id="channelYoutubeId"></div><div class="form-group"><label for="channelLanguage">Idioma (ex.: pt-BR)</label><input type="text" id="channelLanguage"></div><div class="form-group"><label for="channelCountry">País do canal / mercado configurado</label><input type="text" id="channelCountry"></div><div class="form-group"><label for="channelFrequency">Frequência de publicação</label><input type="text" id="channelFrequency"></div><div class="form-group"><label for="channelMonetization">Monetização informada</label><select id="channelMonetization"><option value="unknown">Não confirmada</option><option value="confirmed">Confirmada manualmente</option><option value="no">Não monetizado</option></select></div><div class="form-group full-width"><label for="channelNotes">Observações / Estratégia</label>
+<textarea id="channelNotes" rows="3" placeholder="Notas sobre o canal, estratégia, observações importantes..."></textarea>
+</div>
+</div>
+<div class="modal-actions">
+<button type="button" class="btn btn-danger" id="deleteChannelBtn" style="display:none; margin-right:auto;">Arquivar Canal</button>
+<button type="button" class="btn btn-secondary" id="cancelChannelBtn">Cancelar</button>
+<button type="submit" class="btn btn-primary">Salvar Canal</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- Modal: View Script Details -->
+<div id="scriptModal" class="modal hidden">
+<div class="modal-overlay"></div>
+<div class="modal-content modal-large">
+<div class="modal-header">
+<h3 id="scriptModalTitle">Detalhes do Roteiro</h3>
+<button class="modal-close" id="closeScriptModal">×</button>
+</div>
+<div class="modal-body" id="scriptModalBody">
+</div>
+<div class="modal-actions">
+<button class="btn btn-secondary" id="editScriptBtn">Editar</button>
+<button class="btn btn-danger" id="deleteScriptBtn">Excluir</button>
+<button class="btn btn-primary" id="closeScriptViewBtn">Fechar</button>
+</div>
+</div>
+</div>
+
+<div id="publicVideoModal" class="modal hidden"><div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h3 id="publicVideoTitle">Vídeo publicado no YouTube</h3><button class="modal-close" id="closePublicVideoModal" aria-label="Fechar vídeo público">×</button></div><div id="publicVideoBody" class="modal-body"></div></div></div>
+<!-- Modal: Add/Edit Asset -->
+<div id="assetModal" class="modal hidden">
+<div class="modal-overlay"></div>
+<div class="modal-content modal-large">
+<div class="modal-header">
+<h3 id="assetModalTitle">Novo Ativo</h3>
+<button class="modal-close" id="closeAssetModal">×</button>
+</div>
+<form id="assetForm" class="modal-body">
+<input type="hidden" id="assetId">
+<div class="form-group">
+<label for="assetType">Tipo</label>
+<select id="assetType">
+<option value="prompts">🤖 Prompt IA</option>
+<option value="ctas">📣 CTA Padrão</option>
+<option value="templates">🎨 Template</option>
+<option value="links">🔗 Link Útil</option>
+</select>
+</div>
+<div class="form-group">
+<label for="assetName">Nome / Título *</label>
+<input type="text" id="assetName" required placeholder="Ex: Prompt Mestre para Roteiros">
+</div>
+<div class="form-group">
+<label for="assetContent">Conteúdo *</label>
+<textarea id="assetContent" rows="10" required placeholder="Cole aqui o conteúdo do ativo..."></textarea>
+</div>
+<div class="form-group">
+<label for="assetTags">Tags (opcional)</label>
+<input type="text" id="assetTags" placeholder="roteiro, ia, gpt">
+</div>
+<div class="modal-actions">
+<button type="button" class="btn btn-secondary" id="cancelAssetBtn">Cancelar</button>
+<button type="submit" class="btn btn-primary">Salvar Ativo</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- Modal: Add/Edit Team Member -->
+<div id="memberModal" class="modal hidden">
+<div class="modal-overlay"></div>
+<div class="modal-content">
+<div class="modal-header">
+<h3 id="memberModalTitle">Novo Membro</h3>
+<button class="modal-close" id="closeMemberModal">×</button>
+</div>
+<form id="memberForm" class="modal-body">
+<input type="hidden" id="memberId">
+<div class="form-group">
+<label for="memberName">Nome *</label>
+<input type="text" id="memberName" required placeholder="Ex: João Silva">
+</div>
+<div class="form-group">
+<label for="memberRole">Função *</label>
+<select id="memberRole">
+<option value="manager">👔 Gestor</option>
+<option value="scriptwriter">✏️ Roteirista</option>
+<option value="editor">✂️ Editor</option>
+<option value="designer">🎨 Designer</option>
+<option value="uploader">📤 Uploader</option>
+<option value="strategist">📊 Estrategista</option>
+</select>
+</div>
+<div class="form-group">
+<label for="memberEmail">Email</label>
+<input type="email" id="memberEmail" placeholder="email@exemplo.com">
+</div>
+<div class="form-group">
+<label for="memberChannels">Canais sob responsabilidade</label>
+<input type="number" id="memberChannels" placeholder="0" min="0">
+</div>
+<div class="modal-actions">
+<button type="button" class="btn btn-secondary" id="cancelMemberBtn">Cancelar</button>
+<button type="submit" class="btn btn-primary">Salvar Membro</button>
+</div>
+</form>
+</div>
+</div>
+
+<div id="authGate" class="auth-gate hidden" aria-hidden="true"><form id="authForm" class="auth-card"><span class="brand-mark">▶</span><span class="eyebrow">YT ORGANIZER • ADMINISTRADOR</span><h2 id="authTitle">Conectando ao servidor…</h2><p id="authDescription" class="muted">Carregando sessão administrativa.</p><label for="adminPassword">Senha</label><input id="adminPassword" type="password" minlength="12" maxlength="256" autocomplete="current-password" required><div id="confirmPasswordGroup" class="hidden"><label for="adminConfirmPassword">Confirme a senha</label><input id="adminConfirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password"></div><button id="authSubmit" class="btn btn-primary" disabled>Entrar</button><p id="authError" role="alert"></p><small class="muted">Acesso local • credenciais restritas ao servidor</small></form></div>
+<!-- Toast Notification -->
+<div id="jarvisListeningBanner" class="jarvis-listening-banner hidden" role="status"><span id="jarvisListeningLabel">Microfone ligado · diga JARVIS</span><button id="jarvisGlobalStop" type="button" class="btn btn-secondary">Desligar escuta</button></div><div id="toast" role="status" aria-live="polite" class="toast hidden"></div>
+
+<script src="config.js?v=3"></script>
+<script src="supabase_adapter.js?v=3"></script>
+<script src="metrics.js?v=3"></script>
+<script src="jarvis.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
