@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel do Editor — Roteiros e Produção</title>
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <!-- Tela de Login do Editor -->
+  <div id="loginView" class="login-screen">
+    <div class="login-card">
+      <div class="brand-row">
+        <span class="brand-mark">▶</span>
+        <div>
+          <span class="eyebrow">PAINEL EXCLUSIVO DO EDITOR</span>
+          <h1>Roteiros &amp; Edição</h1>
+        </div>
+      </div>
+      <p class="muted">Entre com seu e-mail e senha para visualizar os vídeos, títulos e roteiros liberados para edição.</p>
+      <form id="loginForm">
+        <label for="loginEmail">E-mail</label>
+        <input id="loginEmail" type="email" required placeholder="editor@seudominio.com" autocomplete="username">
+        <label for="loginPassword">Senha</label>
+        <input id="loginPassword" type="password" required placeholder="••••••••" autocomplete="current-password">
+        <button id="loginBtn" type="submit" class="btn btn-primary full-btn">Entrar no Painel</button>
+        <p id="loginError" class="error-msg" role="alert"></p>
+      </form>
+      <div id="setupNotice" class="setup-box hidden">
+        <strong>Configuração pendente:</strong> Configure a URL e a chave pública (<code>anon key</code>) do Supabase em <code>config.js</code> e faça o push para o repositório.
+      </div>
+    </div>
+  </div>
+
+  <!-- Painel Principal do Editor -->
+  <div id="appView" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-mark">▶</span>
+        <div>
+          <strong>Painel do Editor</strong>
+          <small id="userEmailLabel" class="muted"></small>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <select id="filterChannel" aria-label="Filtrar por canal">
+          <option value="">Todos os Canais</option>
+        </select>
+        <select id="filterStatus" aria-label="Filtrar por etapa">
+          <option value="queue">Para Editar (Fila)</option>
+          <option value="editing">✂️ Em Edição</option>
+          <option value="review">✅ Enviados p/ Revisão</option>
+          <option value="all">Todos os Vídeos</option>
+        </select>
+        <button id="refreshBtn" class="btn btn-secondary" type="button">Atualizar</button>
+        <button id="logoutBtn" class="btn btn-secondary" type="button">Sair</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="queue-pane" id="queueList">
+        <p class="empty-msg">Carregando roteiros...</p>
+      </aside>
+      <section class="doc-pane" id="docPane">
+        <p class="empty-msg">Selecione um vídeo à esquerda para ler o título e o roteiro completo.</p>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="config.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
