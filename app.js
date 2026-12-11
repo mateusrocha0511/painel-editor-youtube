@@ -205,7 +205,6 @@ function refreshCurrentView() {
     case 'analytics': renderAnalytics(); break;
     case 'channel-detail': renderChannelDetail(); break;
     case 'automation': renderAutomation(); break;
-    case 'jarvis': window.JarvisPanel?.open(state.channels); break;
     case 'settings': renderSettingsStatus(); break;
   }
 }
@@ -472,7 +471,7 @@ async function saveScript() {
     tags: document.getElementById('videoTags').value.split(',').map(t => t.trim()).filter(Boolean),
     description: document.getElementById('videoDescription').value.trim(),
     script: document.getElementById('videoScript').value.trim(),
-    language: document.getElementById('videoLanguage').value.trim(), expectedDuration: document.getElementById('videoDuration').value, audioUrl: document.getElementById('videoAudioUrl').value.trim(), thumbnailUrl: document.getElementById('videoThumbnailUrl').value.trim(), materialsUrl: document.getElementById('videoMaterialsUrl').value.trim(),
+    language: document.getElementById('videoLanguage').value.trim(), expectedDuration: document.getElementById('videoDuration').value, audioUrl: document.getElementById('videoAudioUrl').value.trim(), thumbnailUrl: document.getElementById('videoThumbnailUrl').value.trim(), materialsUrl: document.getElementById('videoMaterialsUrl').value.trim(), deliveryFolderUrl:document.getElementById('videoDeliveryFolderUrl').value.trim(), voiceNotes:document.getElementById('videoVoiceNotes').value.trim(),
     status: document.getElementById('videoStatus').value,
     scheduledDate: document.getElementById('videoDate').value || null,
     deadline: document.getElementById('videoDeadline').value || null,
@@ -489,7 +488,7 @@ async function saveScript() {
     return;
   }
 
-  if ([data.audioUrl,data.thumbnailUrl,data.materialsUrl].some(v => v && !safeUrl(v))) return showToast('Use links HTTP ou HTTPS válidos', 'error');
+  if ([data.audioUrl,data.thumbnailUrl,data.materialsUrl,data.deliveryFolderUrl].some(v => v && !safeUrl(v))) return showToast('Use links HTTP ou HTTPS válidos', 'error');
   if (state.editingScriptId) {
     const idx = state.scripts.findIndex(s => s.id === state.editingScriptId);
     if (idx !== -1) {
@@ -524,7 +523,7 @@ function loadScriptForEditing(scriptId) {
   document.getElementById('videoTags').value = (s.tags || []).join(', ');
   document.getElementById('videoDescription').value = s.description || '';
   document.getElementById('videoScript').value = s.script || '';
-  for (const [el,field] of [['videoLanguage','language'],['videoDuration','expectedDuration'],['videoAudioUrl','audioUrl'],['videoThumbnailUrl','thumbnailUrl'],['videoMaterialsUrl','materialsUrl']]) document.getElementById(el).value = s[field] || '';
+  for (const [el,field] of [['videoLanguage','language'],['videoDuration','expectedDuration'],['videoAudioUrl','audioUrl'],['videoThumbnailUrl','thumbnailUrl'],['videoMaterialsUrl','materialsUrl'],['videoDeliveryFolderUrl','deliveryFolderUrl'],['videoVoiceNotes','voiceNotes']]) document.getElementById(el).value = s[field] || '';
   document.getElementById('videoStatus').value = s.status || 'idea';
   document.getElementById('videoDate').value = s.scheduledDate || '';
   document.getElementById('videoDeadline').value = s.deadline || '';
@@ -1092,7 +1091,7 @@ function initSettings(){
 }
 function initEnhancements(){
   if(connection.qaMode){const banner=document.createElement('div');banner.className='qa-banner';banner.textContent='DEMONSTRAÇÃO / QA • dados sintéticos • banco temporário separado da operação real';document.querySelector('.topbar').after(banner);}
-  document.addEventListener('submit',event=>{const form=event.target;if(['authForm','youtubeApiForm','jarvisForm'].includes(form.id))return;if(form.dataset.saving==='true'){event.preventDefault();event.stopImmediatePropagation();return;}form.dataset.saving='true';const buttons=[...form.querySelectorAll('button[type=submit],button:not([type])')];buttons.forEach(b=>b.disabled=true);Promise.resolve().then(()=>saving).finally(()=>{form.dataset.saving='false';if(!saveFailed)buttons.forEach(b=>b.disabled=false);});},true);
+  document.addEventListener('submit',event=>{const form=event.target;if(['authForm','youtubeApiForm'].includes(form.id)||form.classList.contains('ew-delivery-form'))return;if(form.dataset.saving==='true'){event.preventDefault();event.stopImmediatePropagation();return;}form.dataset.saving='true';const buttons=[...form.querySelectorAll('button[type=submit],button:not([type])')];buttons.forEach(b=>b.disabled=true);Promise.resolve().then(()=>saving).finally(()=>{form.dataset.saving='false';if(!saveFailed)buttons.forEach(b=>b.disabled=false);});},true);
   window.addEventListener('beforeunload',event=>{if(pendingWrites||saveFailed){event.preventDefault();event.returnValue='';}});
   $('scriptTextInput').onchange=async event=>{const file=event.target.files[0];event.target.value='';if(!file)return;if(file.size>1024*1024)return showToast('Roteiro maior que 1 MB','error');$('videoScript').value=await file.text();showToast('Roteiro carregado. Salve o projeto para persistir.');};
   $('todayLabel').textContent=new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric',timeZone:'America/Sao_Paulo'});
@@ -1133,6 +1132,14 @@ function initEditorPortal() {
   if (!chSel || !stSel) return;
   chSel.onchange = renderEditorPortal;
   stSel.onchange = renderEditorPortal;
+  if(!window.OrganizerCloudMode&&!connection.editorCloudEnabled){$('editorSyncDeliveriesBtn').disabled=true;$('editorSyncDeliveriesBtn').textContent='Modo local';$('editorSyncDeliveriesBtn').title='A versão online ainda não foi publicada. As alterações ficam neste computador.';}
+  $('editorSyncDeliveriesBtn').onclick=async()=>{
+    const button=$('editorSyncDeliveriesBtn');button.disabled=true;
+    try{await saving;if(saveFailed)return;
+      if(!window.OrganizerCloudMode)await api('/api/editor/pull',{method:'POST',body:'{}'});
+      adopt(await api('/api/state'));renderEditorPortal();showToast('Entregas atualizadas.');
+    }catch(error){showToast(error.message,'error');}finally{button.disabled=false;}
+  };
   $('editorImportOpenBtn').onclick = () => {
     const box = $('editorImportBox');
     box.classList.toggle('hidden');
@@ -1152,11 +1159,13 @@ function initEditorPortal() {
     const channelId = $('editorImportChannel').value;
     const title = $('editorImportTitle').value.trim();
     const script = $('editorImportScript').value.trim();
+    const handoff={audioUrl:$('editorImportAudio').value.trim(),materialsUrl:$('editorImportMaterials').value.trim(),deliveryFolderUrl:$('editorImportFolder').value.trim(),voiceNotes:$('editorImportVoiceNotes').value.trim()};
+    try{window.EditorWorkspace.validate(handoff);}catch(error){return showToast(error.message,'error');}
     if (!channelId || !title) return showToast('Escolha o canal e informe o título', 'error');
     const now = new Date().toISOString();
     const wordCount = script ? script.split(/\s+/).length : 0;
     const item = {
-      id: generateId(), title, channelId, script, status: 'editing', priority: 'normal',
+      id: generateId(), title, channelId, script, ...handoff, status: 'editing', priority: 'normal',
       expectedDuration: wordCount ? `~${Math.max(1, Math.round(wordCount / 135))} min` : '',
       tags: [], comments: [], history: [{ id: generateId(), action: 'Enviado para o Editor', from: '', to: 'editing', at: now, actor: 'Administrador' }],
       createdAt: now, updatedAt: now
@@ -1168,110 +1177,36 @@ function initEditorPortal() {
       $('editorImportTitle').value = '';
       $('editorImportScript').value = '';
       $('editorImportFile').value = '';
-      showToast('Vídeo enviado para o Painel do Editor!');
+      for(const id of ['editorImportAudio','editorImportMaterials','editorImportFolder','editorImportVoiceNotes'])$(id).value='';
+      try{if(!window.OrganizerCloudMode)await api('/api/editor/publish',{method:'POST',body:JSON.stringify({projectId:item.id,deliveryChanged:true,statusChanged:true})});showToast('Vídeo enviado para o Painel do Editor!');}catch(error){showToast(error.message,'error');}
       renderEditorPortal();
     }
   };
 }
 
+let editorWorkspaceController = null;
 function renderEditorPortal() {
-  const chFilter = $('editorFilterChannel');
-  const stFilter = $('editorFilterStatus');
-  const queueEl = $('editorQueue');
-  const docEl = $('editorDocPane');
-  if (!chFilter || !queueEl || !docEl) return;
-
-  const curCh = chFilter.value;
-  chFilter.innerHTML = '<option value="">Todos os Canais</option>' +
-    state.channels.filter(c => c.status !== 'archived').map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-  if (curCh) chFilter.value = curCh;
-
-  const mode = stFilter.value || 'queue';
-  let items = state.scripts.filter(s => !chFilter.value || s.channelId === chFilter.value);
-  if (mode === 'queue') items = items.filter(s => ['scripting', 'filming', 'media', 'editing', 'adjustments'].includes(s.status));
-  else if (mode === 'editing') items = items.filter(s => s.status === 'editing');
-  else if (mode === 'review') items = items.filter(s => ['review', 'adjustments'].includes(s.status));
-  items.sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
-
-  if (!items.length) {
-    queueEl.innerHTML = '<p class="empty-state">Nenhum vídeo na fila do editor.</p>';
-    docEl.innerHTML = '<p class="empty-state">Nenhum roteiro selecionado. Use "+ Importar Título + Roteiro (.txt)" ou peça ao assistente para enviar um vídeo para um canal.</p>';
-    return;
-  }
-
-  if (!state.selectedEditorScriptId || !items.some(x => x.id === state.selectedEditorScriptId)) {
-    state.selectedEditorScriptId = items[0].id;
-  }
-
-  queueEl.innerHTML = items.map(s => {
-    const ch = state.channels.find(c => c.id === s.channelId);
-    const words = (s.script || '').trim() ? s.script.trim().split(/\s+/).length : 0;
-    const active = s.id === state.selectedEditorScriptId ? 'active' : '';
-    return `<button type="button" class="editor-queue-item ${active}" data-ed-id="${s.id}">
-      <div class="editor-queue-meta"><span>${escapeHtml(ch ? ch.name : 'Canal')}</span><span>${escapeHtml(STATUS_LABELS[s.status] || s.status)}</span></div>
-      <span class="editor-queue-title">${escapeHtml(s.title)}</span>
-      <div class="editor-queue-meta"><span>${words} palavras</span><span>${s.deadline ? 'Prazo: ' + s.deadline : ''}</span></div>
-    </button>`;
-  }).join('');
-
-  queueEl.querySelectorAll('[data-ed-id]').forEach(btn => {
-    btn.onclick = () => { state.selectedEditorScriptId = btn.dataset.edId; renderEditorPortal(); };
+  const chFilter=$('editorFilterChannel'),stFilter=$('editorFilterStatus');
+  if(!chFilter||!window.EditorWorkspace)return;
+  const current=chFilter.value;
+  chFilter.innerHTML='<option value="">Todos os canais</option>'+state.channels.filter(c=>c.status!=='archived').map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+  chFilter.value=current;
+  if(!editorWorkspaceController)editorWorkspaceController=window.EditorWorkspace.create({
+    queue:$('editorQueue'),detail:$('editorDocPane'),summary:$('editorSummary'),admin:true,notify:showToast,
+    save:async(id,patch)=>{
+      const project=state.scripts.find(p=>p.id===id);if(!project)throw new Error('Projeto não encontrado. Atualize a página.');
+      const previous=project.status;
+      const deliveryChanged=patch.deliveryUrl!==(project.deliveryUrl||'')||patch.editorComment!==(project.editorComment||'');
+      Object.assign(project,patch,{updatedAt:new Date().toISOString()});
+      recordHistory(project,patch.status&&patch.status!==previous?'Etapa alterada (Painel do Editor)':'Materiais e entrega atualizados',previous,project.status);
+      if(!await saveData())return false;
+      if(!window.OrganizerCloudMode){await api('/api/editor/publish',{method:'POST',body:JSON.stringify({projectId:id,deliveryChanged,statusChanged:!!patch.status&&patch.status!==previous})});}
+      return project;
+    }
   });
-
-  const sel = items.find(x => x.id === state.selectedEditorScriptId) || items[0];
-  const ch = state.channels.find(c => c.id === sel.channelId);
-  const words = (sel.script || '').trim() ? sel.script.trim().split(/\s+/).length : 0;
-  const estMin = words ? `~${Math.max(1, Math.round(words / 135))} min` : '—';
-  const linksHtml = [
-    sel.audioUrl ? `<a class="btn btn-secondary" href="${escapeHtml(sel.audioUrl)}" target="_blank" rel="noopener">Abrir Áudio</a>` : '',
-    sel.materialsUrl ? `<a class="btn btn-secondary" href="${escapeHtml(sel.materialsUrl)}" target="_blank" rel="noopener">Materiais / Drive</a>` : '',
-    sel.thumbnailUrl ? `<a class="btn btn-secondary" href="${escapeHtml(sel.thumbnailUrl)}" target="_blank" rel="noopener">Thumbnail</a>` : ''
-  ].filter(Boolean).join('');
-
-  docEl.innerHTML = `
-    <div class="editor-doc-header">
-      <div>
-        <span class="eyebrow">${escapeHtml(ch ? ch.name : 'Canal')} · ${escapeHtml(STATUS_LABELS[sel.status] || sel.status)} · ${words} palavras (${estMin})</span>
-        <h3 class="editor-doc-title">${escapeHtml(sel.title)}</h3>
-        ${sel.description ? `<p class="muted" style="margin-top:4px">Obs: ${escapeHtml(sel.description)}</p>` : ''}
-      </div>
-      <div class="header-actions">
-        <button id="edCopyTitleBtn" class="btn btn-secondary" type="button">Copiar Título</button>
-        <button id="edCopyScriptBtn" class="btn btn-primary" type="button">Copiar Roteiro</button>
-        <button id="edDownloadTxtBtn" class="btn btn-secondary" type="button">Baixar .TXT</button>
-      </div>
-    </div>
-    <div class="editor-doc-actions">
-      <button id="edStatusEditingBtn" class="btn btn-secondary" type="button">✂️ Em Edição</button>
-      <button id="edStatusReviewBtn" class="btn btn-secondary" type="button">✅ Enviar p/ Revisão</button>
-      <button id="edStatusApprovedBtn" class="btn btn-secondary" type="button">🚀 Marcar Aprovado</button>
-      <button id="edOpenModalBtn" class="btn btn-secondary" type="button">Detalhes / Comentários</button>
-      ${linksHtml}
-    </div>
-    <div class="editor-doc-body" id="edDocBody">${escapeHtml(sel.script || '(Sem texto de roteiro cadastrado)')}</div>
-  `;
-
-  $('edCopyTitleBtn').onclick = async () => { await navigator.clipboard.writeText(sel.title || ''); showToast('Título copiado!'); };
-  $('edCopyScriptBtn').onclick = async () => { await navigator.clipboard.writeText(sel.script || ''); showToast('Roteiro copiado!'); };
-  $('edDownloadTxtBtn').onclick = () => {
-    const blob = new Blob([`${sel.title}\n\n${sel.script || ''}`], { type: 'text/plain;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(sel.title || 'roteiro').replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '').slice(0, 60)}.txt`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-  const setStatus = async newSt => {
-    if (sel.status === newSt) return;
-    recordHistory(sel, 'Etapa alterada (Painel do Editor)', sel.status, newSt);
-    sel.status = newSt;
-    sel.updatedAt = new Date().toISOString();
-    if (await saveData()) { showToast(`Status atualizado para ${STATUS_LABELS[newSt] || newSt}`); renderEditorPortal(); }
-  };
-  $('edStatusEditingBtn').onclick = () => setStatus('editing');
-  $('edStatusReviewBtn').onclick = () => setStatus('review');
-  $('edStatusApprovedBtn').onclick = () => setStatus('approved');
-  $('edOpenModalBtn').onclick = () => openScriptModal(sel.id);
+  const items=state.scripts.map(p=>window.EditorWorkspace.normalize(p,state.channels.find(c=>c.id===p.channelId))).sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
+  editorWorkspaceController.update(items,{channel:chFilter.value,mode:stFilter.value||'queue',selectedId:state.selectedEditorScriptId});
+  state.selectedEditorScriptId=null;
 }
 
 async function init(){document.querySelector('.app-container').setAttribute('inert','');try{await loadData();}catch(error){$('authError').textContent=error.message;return;}initNavigation();initChannelModal();initChannelFilters();initCreationForm();initScriptModal();initScriptFilters();initKanbanFilters();initEditorPortal();initAssets();initTeam();initSettings();initEnhancements();const initialView=new URLSearchParams(location.search).get('view');if(initialView&&document.getElementById(initialView))switchView(initialView);else renderDashboard();}

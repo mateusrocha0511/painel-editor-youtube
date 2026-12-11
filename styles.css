@@ -746,51 +746,6 @@ svg{width:21px;height:21px;flex-shrink:0;vertical-align:middle}.hidden{display:n
 .calendar-event[data-status=published],.calendar-event[data-status=approved]{background:#123c36;border-color:#276958;border-left-color:#3dc2a0}.calendar-event[data-status=review],.calendar-event[data-status=adjustments]{background:#433121;border-color:#715032;border-left-color:#e2a054}.calendar-event[data-status=filming],.calendar-event[data-status=thumbnail]{background:#31254e;border-color:#594078;border-left-color:#a181e8}.script-import{margin-bottom:12px;display:inline-flex!important;align-items:center;width:max-content;cursor:pointer;font-size:10px!important}.calendar-event.overdue{border-left-color:#ef7e93}
 .revenue-bars{display:flex;align-items:flex-end;gap:4px;height:180px;padding-top:15px;border-bottom:1px solid #2b3c55;overflow-x:auto}.revenue-column{flex:1;min-width:5px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:7px}.revenue-column i{width:100%;background:linear-gradient(0deg,#3843a9,#966dff);border-radius:3px 3px 0 0;min-height:0}.revenue-column small{font-size:7px;color:#718bae}.revenue-bars+.muted{font-size:10px;margin-top:12px}
 .calendar-event strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4}.calendar-event small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#calendarSyncStatus{font-size:11px;margin-bottom:15px}#publicVideoBody h4{margin:16px 0 8px}#publicVideoBody p{margin-bottom:14px}
-/* OpenJarvis assistant integrated with the administrator workspace. */
-.jarvis-layout {display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;align-items:start}
-.jarvis-controls,.jarvis-chat {padding:22px;min-width:0}
-.jarvis-controls h3 {font-size:15px;margin-bottom:16px}
-.jarvis-controls label {display:block;margin:20px 0 8px;color:var(--color-text-muted);font-size:13px}
-.jarvis-controls select,.jarvis-controls input {width:100%;margin-bottom:12px}
-.jarvis-controls .header-actions {gap:8px;flex-wrap:wrap}
-.jarvis-controls .btn {font-size:12px;padding:9px 11px}
-.jarvis-prompts {display:grid;gap:8px}
-.jarvis-prompts button {border:1px solid var(--color-border);background:rgba(89,103,235,.06);color:var(--color-text);padding:12px;text-align:left;border-radius:9px;cursor:pointer}
-.jarvis-prompts button:hover {border-color:#737df2;background:rgba(89,103,235,.15)}
-.jarvis-connected {color:#67d3b5;font-size:13px;line-height:1.7}
-.jarvis-disconnected {color:#ecb969;font-size:13px;line-height:1.7}
-.jarvis-chat-heading {display:flex;align-items:center;gap:10px;padding-bottom:20px;border-bottom:1px solid var(--color-border)}
-.jarvis-chat-heading .muted {margin-left:auto;font-size:12px}
-#jarvisHistory {max-height:660px;min-height:310px;overflow-y:auto;padding:18px 2px;scrollbar-width:thin}
-.jarvis-empty {padding:36px 16px;text-align:center;max-width:480px;margin:auto}
-.jarvis-empty p {margin:12px 0;font-size:14px;line-height:1.7}
-.jarvis-orb {display:grid;place-items:center;width:66px;height:66px;border:1px solid #737df2;border-radius:22px;margin:0 auto 20px;background:radial-gradient(circle at 30% 20%,#3b4f8b,#141c32);box-shadow:0 0 35px #6575ff20;font-size:30px;color:#bec6ff;font-weight:700}
-.jarvis-message {border-radius:12px;padding:18px;margin-bottom:12px;border:1px solid var(--color-border)}
-.jarvis-user {background:rgba(93,108,239,.12);margin-left:28px}
-.jarvis-answer {background:rgba(255,255,255,.018);margin-right:16px}
-.jarvis-message strong {font-size:13px}
-.jarvis-message strong .muted {font-weight:400;font-size:11px}
-.jarvis-message p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:14px;margin:12px 0}
-.jarvis-message small {font-size:11px}
-#jarvisForm {border-top:1px solid var(--color-border);padding-top:20px}
-#jarvisForm label {display:block;font-size:13px;margin-bottom:10px}
-#jarvisInput {width:100%;resize:vertical;min-height:100px;max-height:300px}
-.jarvis-send-row {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:12px}
-.jarvis-send-row .muted {font-size:11px}
-#jarvisError {color:#ecb969;font-size:13px;white-space:pre-wrap;margin-top:12px}
-.jarvis-voice-bar {display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:18px 0;border-top:1px solid var(--color-border)}
-.jarvis-voice-bar>div:first-child{flex:1;min-width:180px}
-.jarvis-voice-bar p{font-size:12px;line-height:1.6;color:var(--color-text-muted);margin-top:6px}
-.jarvis-voice-bar>small{width:100%;font-size:11px;line-height:1.6}
-.jarvis-voice-toggle{display:flex;align-items:center;gap:8px;font-size:12px}
-.jarvis-voice-toggle input{width:auto}
-.jarvis-listen{display:block;font-size:12px;margin-top:12px}
-.jarvis-wake-controls{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px;border-radius:12px;border:1px solid #5063b8;background:#26356820}
-.jarvis-wake-controls label{font-size:12px}.jarvis-wake-controls select{max-width:190px}.jarvis-wake-controls p{flex-basis:100%;margin:0}
-.jarvis-listening-banner{position:fixed;bottom:18px;right:18px;left:auto;z-index:1050;padding:12px 16px;border:1px solid #5dd7b0;border-radius:12px;background:#142b2b;box-shadow:0 6px 30px #0006;display:flex;align-items:center;gap:16px;color:#c8f4e5;font-size:12px;max-width:calc(100vw - 36px)}
-.jarvis-listening-banner span::before{content:'●';color:#5dd7b0;margin-right:8px}
-@media(max-width:1100px){.jarvis-layout{grid-template-columns:1fr}.jarvis-chat{order:-1}.jarvis-controls .jarvis-prompts{grid-template-columns:repeat(2,minmax(0,1fr))}.jarvis-chat-heading{flex-wrap:wrap}}
-@media(max-width:600px){.jarvis-controls,.jarvis-chat{padding:16px}.jarvis-send-row{align-items:stretch;flex-direction:column}.jarvis-chat-heading .muted{margin-left:0}.jarvis-user{margin-left:12px}.jarvis-answer{margin-right:0}}
 .editor-portal{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}
 .editor-queue{display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 220px);overflow-y:auto;padding-right:4px}
 .editor-queue-item{text-align:left;width:100%;padding:14px;border-radius:12px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);cursor:pointer;transition:border-color .15s,background .15s}

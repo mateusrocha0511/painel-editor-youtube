@@ -4,27 +4,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>YouTube Organizer - Gestão de Canais em Escala</title>
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=20261209">
 
+<link rel="stylesheet" href="editor-workspace.css?v=20261209">
 </head>
 <body>
 <!-- Login na Nuvem (Supabase) -->
 <div id="cloudLoginGate" class="auth-gate"><form id="cloudLoginForm" class="auth-card"><span class="brand-mark">▶</span><span class="eyebrow">YT ORGANIZER • ACESSO ONLINE 24H</span><h2>Entrar no Sistema</h2><p class="muted">Entre com seu e-mail e senha. Admin abre o painel completo; Editor abre o Painel do Editor.</p><label for="cloudLoginEmail">E-mail</label><input id="cloudLoginEmail" type="email" required placeholder="seu@email.com" autocomplete="username"><label for="cloudLoginPassword">Senha</label><input id="cloudLoginPassword" type="password" required placeholder="••••••••" autocomplete="current-password"><button id="cloudLoginBtn" type="submit" class="btn btn-primary">Entrar</button><p id="cloudLoginError" role="alert"></p></form></div>
 
 <!-- Painel Isolado Apenas para o Editor -->
-<div id="editorOnlyView" class="hidden" style="min-height:100vh;padding:20px 24px;max-width:1500px;margin:0 auto">
+<div id="editorOnlyView" class="hidden" style="min-height:100vh;max-width:1500px;margin:0 auto">
   <header class="view-header" style="margin-bottom:18px">
     <div class="view-header-row">
       <div style="display:flex;align-items:center;gap:12px">
         <span class="brand-mark">▶</span>
-        <div><span class="eyebrow">PAINEL EXCLUSIVO DO EDITOR</span><h2>Roteiros &amp; Edição</h2><small id="edOnlyEmail" class="muted"></small></div>
+        <div><span class="eyebrow">PAINEL EXCLUSIVO DO EDITOR</span><h2>Seu estúdio de edição</h2><small id="edOnlyEmail" class="muted"></small></div>
       </div>
       <div class="header-actions">
-        <select id="edOnlyChannel" class="filter-select"><option value="">Todos os Canais</option></select>
-        <select id="edOnlyStatus" class="filter-select">
+        <select id="edOnlyChannel" class="filter-select" aria-label="Filtrar projetos por canal"><option value="">Todos os Canais</option></select>
+        <select id="edOnlyStatus" class="filter-select" aria-label="Filtrar projetos por etapa">
           <option value="queue">Para Editar (Fila)</option>
           <option value="editing">✂️ Em Edição</option>
-          <option value="review">✅ Enviados p/ Revisão</option>
+          <option value="review">Em revisão</option><option value="adjustments">Ajustes solicitados</option><option value="approved">Aprovados</option>
           <option value="all">Todos os Vídeos</option>
         </select>
         <button id="edOnlyRefresh" class="btn btn-secondary" type="button">Atualizar</button>
@@ -32,6 +33,7 @@
       </div>
     </div>
   </header>
+  <div id="edOnlySummary" class="ew-summary" aria-label="Resumo dos seus projetos"></div>
   <div class="editor-portal">
     <div class="editor-queue" id="edOnlyQueue"></div>
     <div class="editor-doc-pane" id="edOnlyDoc"></div>
@@ -47,7 +49,7 @@
 <button class="nav-item" data-view="creation" title="Novo projeto"><span class="nav-icon" data-icon="plus"></span><span class="nav-label">Novo projeto</span></button>
 <button class="nav-item" data-view="scripts" title="Roteiros"><span class="nav-icon" data-icon="file"></span><span class="nav-label">Roteiros e projetos</span></button>
 <button class="nav-item" data-view="automation" title="Produção Automatizada"><span class="nav-icon" data-icon="spark"></span><span class="nav-label">Produção Automatizada</span></button>
-<button class="nav-item" data-view="jarvis" title="JARVIS"><span class="nav-icon" data-icon="spark"></span><span class="nav-label">JARVIS · Assistente IA</span></button></nav>
+</nav>
 <div class="sidebar-footer"><div class="storage-info"><span class="storage-label">PERSISTÊNCIA LOCAL • SQLITE</span><span id="storageStatus" role="status">Conectando…</span></div><div class="admin-profile"><span class="avatar">AD</span><div><strong>Administrador</strong><small>Espaço de trabalho local</small></div><button id="logoutBtn" class="icon-button" title="Sair" aria-label="Sair" data-icon="logout"></button></div></div></aside>
 
 <!-- Main Content -->
@@ -203,6 +205,8 @@
 <label for="videoDate">Data de Publicação</label>
 <input type="date" id="videoDate">
 </div>
+<div class="form-group"><label for="videoDeliveryFolderUrl">Pasta do Drive para a entrega</label><input id="videoDeliveryFolderUrl" type="url" placeholder="https://drive.google.com/drive/folders/…"></div>
+<div class="form-group"><label for="videoVoiceNotes">Orientações da voz / narração</label><input id="videoVoiceNotes" placeholder="Voz, pausas e pronúncias"></div>
 <div class="form-group">
 <label for="videoDeadline">Prazo de Entrega</label>
 <input type="date" id="videoDeadline">
@@ -236,17 +240,17 @@
 <div>
 <span class="eyebrow">ÁREA DE TRABALHO DO EDITOR</span>
 <h2>Painel do Editor</h2>
-<p class="view-subtitle">Visualize título e roteiro completo por canal (substitui o envio manual no Google Docs).</p>
+<p class="view-subtitle">Roteiro, voz, materiais e entrega organizados em um único lugar.</p>
 </div>
 <div class="header-actions">
 <select id="editorFilterChannel" class="filter-select" aria-label="Filtrar por canal"><option value="">Todos os Canais</option></select>
 <select id="editorFilterStatus" class="filter-select" aria-label="Filtrar por etapa">
 <option value="queue">Para Editar (Fila do Editor)</option>
 <option value="editing">✂️ Editando agora</option>
-<option value="review">Revisão / Ajustes</option>
+<option value="review">Em revisão</option><option value="adjustments">Ajustes solicitados</option><option value="approved">Aprovados</option>
 <option value="all">Todos os Projetos</option>
 </select>
-<button id="editorImportOpenBtn" class="btn btn-primary" type="button">+ Importar Título + Roteiro (.txt)</button>
+<button id="editorSyncDeliveriesBtn" class="btn btn-secondary" type="button">Atualizar entregas</button><button id="editorImportOpenBtn" class="btn btn-primary" type="button">+ Importar Título + Roteiro (.txt)</button>
 </div>
 </div>
 </header>
@@ -259,10 +263,15 @@
 <div class="form-group"><label for="editorImportChannel">Canal</label><select id="editorImportChannel"></select></div>
 <div class="form-group"><label for="editorImportFile">Arquivo (.txt — 1ª linha = Título, restante = Roteiro)</label><input id="editorImportFile" type="file" accept=".txt,.md"></div>
 <div class="form-group full-width"><label for="editorImportTitle">Título</label><input id="editorImportTitle" type="text" placeholder="Título do vídeo"></div>
+<div class="form-group"><label for="editorImportAudio">Link da voz / narração</label><input id="editorImportAudio" type="url" placeholder="Link do áudio ou do Drive"></div>
+<div class="form-group"><label for="editorImportMaterials">Drive dos materiais</label><input id="editorImportMaterials" type="url" placeholder="Imagens, vídeos e referências"></div>
+<div class="form-group"><label for="editorImportFolder">Pasta do Drive para a entrega</label><input id="editorImportFolder" type="url" placeholder="Onde o editor deverá enviar o vídeo"></div>
+<div class="form-group"><label for="editorImportVoiceNotes">Orientações sobre a voz</label><input id="editorImportVoiceNotes" placeholder="Ex.: pausas, pronúncias e voz utilizada"></div>
 <div class="form-group full-width"><label for="editorImportScript">Roteiro</label><textarea id="editorImportScript" rows="6" placeholder="Cole ou carregue o roteiro completo..."></textarea></div>
 </div>
 <div class="form-actions"><button id="editorImportSave" class="btn btn-primary" type="button">Enviar para o Editor</button></div>
 </div>
+<div id="editorSummary" class="ew-summary" aria-label="Resumo dos projetos"></div>
 <div class="editor-portal">
 <div class="editor-queue" id="editorQueue"></div>
 <div class="editor-doc-pane" id="editorDocPane">
@@ -408,22 +417,7 @@
 <div class="settings-card"><h3>Backup e migração de dados</h3><p class="settings-description">Importações mesclam registros por ID, preservam os existentes e criam cópia SQLite antes de gravar. Credenciais antigas são descartadas da importação.</p><div class="form-actions"><button id="exportBackupBtn" class="btn btn-primary">Exportar JSON</button><label class="btn btn-secondary">Importar JSON<input id="importBackupInput" type="file" accept=".json" hidden></label><button id="sqliteBackupBtn" class="btn btn-secondary">Criar backup SQLite</button></div><div id="backupStatus" role="status"></div><p class="form-hint">Supabase anterior não foi alterado. Para migrar, exporte um backup na origem anterior e importe aqui. O conector remoto precisa de revisão de autenticação/RLS antes de voltar à operação.</p></div>
 <form id="alertRulesForm" class="settings-card"><h3>Regras de alertas</h3><label for="inactiveDays">Dias sem publicação (com última data conhecida)</label><input id="inactiveDays" type="number" min="1" max="365"><label for="staleHours">Horas sem coleta</label><input id="staleHours" type="number" min="1" max="720"><label for="dropPercent">Queda mínima de views (%) em janelas de 7 dias</label><input id="dropPercent" type="number" min="1" max="100"><div class="form-actions"><button class="btn btn-primary">Salvar regras</button></div></form>
 </div></section>
-<section id="jarvis" class="view">
-<header class="view-header"><span class="eyebrow">ASSISTENTE DE VOZ • CODEX</span><h2>JARVIS</h2><p class="view-subtitle">Transforme os dados dos seus canais em decisões, ideias e próximos roteiros.</p></header>
-<div class="jarvis-layout"><aside class="panel jarvis-controls"><h3>Conexão com o Codex</h3><p id="jarvisConnection" role="status" class="muted">Abra o assistente para verificar a conexão.</p>
-<label for="jarvisModel">Motor de inteligência</label><input id="jarvisModel" value="Codex · conta ChatGPT" readonly>
-<div class="header-actions"><button id="jarvisTest" class="btn btn-secondary" type="button">Testar conexão</button></div>
-<label for="jarvisChannel">Contexto da conversa</label><select id="jarvisChannel"><option value="">Todos os canais</option></select>
-<p class="form-hint">O contexto inclui os canais, as publicações importadas e os prazos dos projetos. Cada canal mantém sua própria conversa.</p>
-<h3>Comece por aqui</h3><div class="jarvis-prompts">
-<button type="button" data-jarvis-prompt="Faça um resumo dos canais e das últimas publicações. Aponte prioridades com base nos dados disponíveis.">Resumo da operação</button>
-<button type="button" data-jarvis-prompt="Analise os títulos dos vídeos já publicados e sugira 5 ideias novas, evitando repetir esses temas. Identifique as ideias como sugestões.">Ideias para novos vídeos</button>
-<button type="button" data-jarvis-prompt="Proponha um plano editorial de 7 dias a partir de hoje, respeitando o idioma dos canais e evitando temas recentes. Apresente como sugestão para revisão, sem alterar o calendário.">Plano editorial de 7 dias</button>
-<button type="button" data-jarvis-prompt="Com base no nicho e no idioma do canal selecionado, proponha um título e uma estrutura de roteiro com gancho, desenvolvimento e encerramento.">Estrutura de roteiro</button></div>
-<p class="form-hint">A fala é transcrita no computador. A mensagem e o contexto selecionado são enviados ao Codex usando seu login do ChatGPT e os limites da sua conta. A resposta usa uma voz neural em português, gerada no computador.</p></aside>
-<div class="panel jarvis-chat"><div class="jarvis-chat-heading"><span class="status-dot" aria-hidden="true"></span><strong>Conversa com JARVIS</strong><span class="muted">Codex · voz em português</span></div>
-<div class="jarvis-voice-bar"><div class="jarvis-wake-controls"><label for="jarvisNeuralVoice">Voz neural</label><select id="jarvisNeuralVoice"><option value="pm_alex">Alex · masculino</option><option value="pm_santa">Santa · masculino</option><option value="pf_dora">Dora · feminino</option></select><button id="jarvisWakeToggle" class="btn btn-primary" type="button" disabled>Ligar escuta: “JARVIS”</button><p id="jarvisWakeStatus" role="status">Escuta por nome desligada.</p></div><div><strong>Converse por voz</strong><p id="jarvisVoiceStatus" role="status">Verificando microfone…</p></div><div class="header-actions"><button id="jarvisPrepareVoice" class="btn btn-secondary hidden" type="button">Preparar reconhecimento de voz</button><button id="jarvisMic" class="btn btn-primary" type="button" disabled>🎙 Falar com JARVIS</button><button id="jarvisStopVoice" class="btn btn-secondary" type="button">Parar voz</button></div><label class="jarvis-voice-toggle"><input id="jarvisAutoSpeak" type="checkbox" checked> Ler as respostas em voz alta</label><small class="muted">Com a escuta ligada, diga “JARVIS” e faça seu pedido. Você também pode chamar “JARVIS”, esperar a confirmação e depois falar. A fala termina automaticamente após uma pausa. A gravação manual continua disponível por até 30 segundos.</small></div><div id="jarvisHistory" role="log" aria-label="Histórico da conversa" aria-live="polite"></div><form id="jarvisForm"><label for="jarvisInput">Sua mensagem</label><textarea id="jarvisInput" rows="4" maxlength="4000" required placeholder="Ex.: O que devo priorizar nos meus canais esta semana?"></textarea><div class="jarvis-send-row"><span class="muted">Os dados são consultados ao enviar cada mensagem.</span><button id="jarvisSend" class="btn btn-primary" type="submit" disabled>Enviar ao JARVIS</button></div></form><p id="jarvisError" role="status"></p></div></div>
-</section>
+
 <section id="analytics" class="view"><header class="view-header"><span class="eyebrow">MÉTRICAS PÚBLICAS</span><h2>Analytics e comparativos</h2><p class="view-subtitle">País e idioma representam o cadastro dos canais, não a localização da audiência.</p></header><div id="analyticsContent"></div></section>
 <section id="channel-detail" class="view"><div id="channelDetailContent"></div></section>
 <section id="automation" class="view"><header class="view-header"><span class="eyebrow">PIPELINE • PRÉ-PRODUÇÃO</span><h2>Produção Automatizada</h2><p class="view-subtitle">Preparação de roteiros e planos de cena com persistência no servidor.</p></header><div class="alert alert-info">Preparação disponível. Narração, alinhamento, validação multimodal e renderização ainda não estão configurados. Nenhuma mídia externa é baixada.</div><form id="automationForm" class="panel inline-form"><label for="automationProject">Projeto com roteiro</label><select id="automationProject" required></select><button class="btn btn-primary">Preparar plano de cenas</button></form><div id="automationJobs"></div></section>
@@ -603,12 +597,13 @@
 
 <div id="authGate" class="auth-gate hidden" aria-hidden="true"><form id="authForm" class="auth-card"><span class="brand-mark">▶</span><span class="eyebrow">YT ORGANIZER • ADMINISTRADOR</span><h2 id="authTitle">Conectando ao servidor…</h2><p id="authDescription" class="muted">Carregando sessão administrativa.</p><label for="adminPassword">Senha</label><input id="adminPassword" type="password" minlength="12" maxlength="256" autocomplete="current-password" required><div id="confirmPasswordGroup" class="hidden"><label for="adminConfirmPassword">Confirme a senha</label><input id="adminConfirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password"></div><button id="authSubmit" class="btn btn-primary" disabled>Entrar</button><p id="authError" role="alert"></p><small class="muted">Acesso local • credenciais restritas ao servidor</small></form></div>
 <!-- Toast Notification -->
-<div id="jarvisListeningBanner" class="jarvis-listening-banner hidden" role="status"><span id="jarvisListeningLabel">Microfone ligado · diga JARVIS</span><button id="jarvisGlobalStop" type="button" class="btn btn-secondary">Desligar escuta</button></div><div id="toast" role="status" aria-live="polite" class="toast hidden"></div>
+<div id="toast" role="status" aria-live="polite" class="toast hidden"></div>
 
-<script src="config.js?v=4"></script>
-<script src="supabase_adapter.js?v=4"></script>
-<script src="metrics.js?v=4"></script>
-<script src="jarvis.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=20261209"></script>
+<script src="editor-workspace.js?v=20261209"></script>
+<script src="supabase_adapter.js?v=20261209"></script>
+<script src="metrics.js?v=20261209"></script>
+
+<script src="app.js?v=20261209"></script>
 </body>
 </html>

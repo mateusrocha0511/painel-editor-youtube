@@ -1,4 +1,5 @@
 (() => {
+  window.OrganizerCloudMode=true;
   const cfg = window.SUPABASE_CONFIG || {};
   const ADMIN_EMAIL = "mateusmdk925@gmail.com";
   const STATUS_MAP = {
@@ -55,7 +56,8 @@
   async function syncScriptsToEditorVideos(stateObj) {
     const channels = stateObj.channels || [];
     const scripts = stateObj.scripts || [];
-    const existing = await sbFetch("/rest/v1/editor_videos?select=id");
+    const existing = await sbFetch("/rest/v1/editor_videos?select=*");
+    const existingMap=new Map((existing||[]).map(row=>[row.id,row]));
     const existingIds = new Set((existing || []).map(r => r.id));
     const currentIds = new Set(scripts.map(s => s.id));
 
@@ -69,16 +71,19 @@
     if (scripts.length) {
       const rows = scripts.map(s => {
         const ch = channels.find(c => c.id === s.channelId);
+        const remote=existingMap.get(s.id);
+        const remoteNewer=remote&&new Date(remote.updated_at)>new Date(s.updatedAt||s.createdAt||0);
         return {
           id: s.id,
           channel_name: ch ? ch.name : "Canal",
           channel_language: (ch && ch.language) || s.language || "",
           title: s.title || "",
           script: s.script || "",
-          status: s.status || "editing",
+          status: remoteNewer?remote.status:(s.status || "editing"),
           priority: s.priority || "normal",
           deadline: s.deadline || "",
-          notes: s.description || "",
+          notes: window.EditorWorkspace.packBrief(s),
+          editor_comment: remoteNewer?remote.editor_comment:window.EditorWorkspace.packDelivery(s),
           audio_url: s.audioUrl || "",
           materials_url: s.materialsUrl || "",
           created_at: s.createdAt || new Date().toISOString(),
@@ -115,10 +120,9 @@
         const ed = edMap.get(s.id);
         if (ed) {
           if (ed.status && ed.status !== s.status) s.status = ed.status;
-          if (ed.editor_comment && ed.editor_comment !== (s.editorComment || "")) {
-            s.editorComment = ed.editor_comment;
-            if (!s.description) s.description = `Obs. Editor: ${ed.editor_comment}`;
-          }
+          const delivery=window.EditorWorkspace.unpack(ed.editor_comment||'');
+          s.editorComment=typeof delivery.text==='string'?delivery.text:'';
+          s.deliveryUrl=typeof delivery.deliveryUrl==='string'?delivery.deliveryUrl:'';
         }
       }
     } catch {}
@@ -396,93 +400,30 @@
       edRender();
     }
 
-    async function edUpdate(id, patch) {
-      await sbFetch(`/rest/v1/editor_videos?id=eq.${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
+    async function edUpdate(id, patch, previous) {
+      const remotePatch={editor_comment:window.EditorWorkspace.packDelivery({...previous,...patch}),updated_at:new Date().toISOString()};
+      if(patch.status)remotePatch.status=patch.status;
+      const version=previous.updated_at?'&updated_at=eq.'+encodeURIComponent(previous.updated_at):'';
+      const result=await sbFetch(`/rest/v1/editor_videos?id=eq.${encodeURIComponent(id)}${version}`,{
+        method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(remotePatch)
       });
-      await edLoad();
+      if(!Array.isArray(result)||!result.length)throw new Error('Este projeto foi atualizado em outra sessão. Clique em Atualizar antes de salvar novamente.');
+      const updated=result[0];edVideos=edVideos.map(v=>v.id===id?updated:v);
+      return window.EditorWorkspace.normalize(updated);
     }
-
+    let workspace=null;
     function edRender() {
-      const chSel = $("edOnlyChannel");
-      const stSel = $("edOnlyStatus");
-      const curCh = chSel.value;
-      const chs = [...new Set(edVideos.map(v => v.channel_name).filter(Boolean))].sort();
-      chSel.innerHTML = `<option value="">Todos os Canais</option>` + chs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-      if (curCh && chs.includes(curCh)) chSel.value = curCh;
-
-      const mode = stSel.value || "queue";
-      let list = edVideos.filter(v => !chSel.value || v.channel_name === chSel.value);
-      if (mode === "queue") list = list.filter(v => ["scripting", "filming", "media", "editing", "adjustments"].includes(v.status));
-      else if (mode === "editing") list = list.filter(v => v.status === "editing");
-      else if (mode === "review") list = list.filter(v => ["review", "adjustments"].includes(v.status));
-
-      const qEl = $("edOnlyQueue");
-      const dEl = $("edOnlyDoc");
-      if (!list.length) {
-        qEl.innerHTML = `<p class="empty-msg">Nenhum vídeo nesta fila.</p>`;
-        dEl.innerHTML = `<p class="empty-msg">Nenhum roteiro encontrado.</p>`;
-        return;
-      }
-      if (!edSelId || !list.some(v => v.id === edSelId)) edSelId = list[0].id;
-
-      qEl.innerHTML = list.map(v => {
-        const w = (v.script || "").trim() ? v.script.trim().split(/\s+/).length : 0;
-        return `<button type="button" class="editor-queue-item ${v.id === edSelId ? "active" : ""}" data-id="${esc(v.id)}">
-          <div class="editor-queue-meta"><span>${esc(v.channel_name)}</span><span>${esc(STATUS_MAP[v.status] || v.status)}</span></div>
-          <span class="editor-queue-title">${esc(v.title)}</span>
-          <div class="editor-queue-meta"><span>${w} palavras</span><span>${v.deadline ? "Prazo: " + esc(v.deadline) : ""}</span></div>
-        </button>`;
-      }).join("");
-      qEl.querySelectorAll("[data-id]").forEach(b => { b.onclick = () => { edSelId = b.dataset.id; edRender(); }; });
-
-      const sel = list.find(v => v.id === edSelId) || list[0];
-      const w = (sel.script || "").trim() ? sel.script.trim().split(/\s+/).length : 0;
-      const est = w ? `~${Math.max(1, Math.round(w / 135))} min` : "—";
-      dEl.innerHTML = `
-        <div class="editor-doc-header">
-          <div>
-            <span class="eyebrow">${esc(sel.channel_name)} · ${esc(STATUS_MAP[sel.status] || sel.status)} · ${w} palavras (${est})</span>
-            <h2 class="editor-doc-title">${esc(sel.title)}</h2>
-            ${sel.notes ? `<p class="muted">Obs: ${esc(sel.notes)}</p>` : ""}
-          </div>
-          <div class="header-actions">
-            <button id="eoCopyTitle" class="btn btn-secondary" type="button">Copiar Título</button>
-            <button id="eoCopyScript" class="btn btn-primary" type="button">Copiar Roteiro</button>
-            <button id="eoDownloadTxt" class="btn btn-secondary" type="button">Baixar .TXT</button>
-          </div>
-        </div>
-        <div class="editor-doc-actions">
-          <button id="eoEditing" class="btn btn-secondary" type="button">✂️ Em Edição</button>
-          <button id="eoReview" class="btn btn-primary" type="button">✅ Enviar p/ Revisão</button>
-          ${sel.audio_url ? `<a class="btn btn-secondary" href="${esc(sel.audio_url)}" target="_blank" rel="noopener">Abrir Áudio</a>` : ""}
-          ${sel.materials_url ? `<a class="btn btn-secondary" href="${esc(sel.materials_url)}" target="_blank" rel="noopener">Materiais / Drive</a>` : ""}
-        </div>
-        <div class="editor-doc-body">${esc(sel.script || "(Sem roteiro)")}</div>
-        <div class="comment-box" style="margin-top:14px;display:flex;gap:10px;align-items:flex-end">
-          <textarea id="eoComment" rows="2" style="flex:1" placeholder="Observação ou dúvida do editor...">${esc(sel.editor_comment || "")}</textarea>
-          <button id="eoSaveComment" class="btn btn-secondary" type="button">Salvar Observação</button>
-        </div>
-      `;
-      $("eoCopyTitle").onclick = async () => { await navigator.clipboard.writeText(sel.title || ""); edToast("Título copiado!"); };
-      $("eoCopyScript").onclick = async () => { await navigator.clipboard.writeText(sel.script || ""); edToast("Roteiro copiado!"); };
-      $("eoDownloadTxt").onclick = () => {
-        const blob = new Blob([`${sel.title}\n\n${sel.script || ""}`], { type: "text/plain;charset=utf-8" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${(sel.title || "roteiro").replace(/[^a-zA-Z0-9À-ÿ _-]+/g, "").slice(0, 60)}.txt`;
-        a.click();
-      };
-      $("eoEditing").onclick = async () => { await edUpdate(sel.id, { status: "editing" }); edToast("Marcado como Em Edição"); };
-      $("eoReview").onclick = async () => { await edUpdate(sel.id, { status: "review" }); edToast("Enviado para Revisão!"); };
-      $("eoSaveComment").onclick = async () => { await edUpdate(sel.id, { editor_comment: $("eoComment").value.trim() }); edToast("Observação salva!"); };
+      const chSel=$('edOnlyChannel'),current=chSel.value;
+      const channels=[...new Set(edVideos.map(v=>v.channel_name).filter(Boolean))].sort();
+      chSel.innerHTML='<option value="">Todos os canais</option>'+channels.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
+      if(channels.includes(current))chSel.value=current;
+      if(!workspace)workspace=window.EditorWorkspace.create({queue:$('edOnlyQueue'),detail:$('edOnlyDoc'),summary:$('edOnlySummary'),save:edUpdate,notify:edToast});
+      workspace.update(edVideos,{channel:chSel.value,mode:$('edOnlyStatus').value||'queue'});
     }
 
     $("edOnlyChannel").onchange = edRender;
     $("edOnlyStatus").onchange = edRender;
-    $("edOnlyRefresh").onclick = () => edLoad().then(() => edToast("Atualizado!"));
+    $("edOnlyRefresh").onclick = async () => {try{await edLoad();edToast("Projetos atualizados.");}catch(error){edToast(error.message);}};
     $("edOnlyLogout").onclick = () => { localStorage.removeItem("yt_editor_session"); location.reload(); };
     try {
       await edLoad();
